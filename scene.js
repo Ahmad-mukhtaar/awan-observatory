@@ -46,7 +46,7 @@ function drawPlane(path,project3,planeRadius){
 }
 const heat=document.createElement('canvas'),heatCtx=heat.getContext('2d');
 function heatmap(hits){
-  const cell=10,W=Math.ceil(w/cell),H=Math.ceil(h/cell);
+  const cell=7,W=Math.ceil(w/cell),H=Math.ceil(h/cell);
   heat.width=W;heat.height=H;
   const grid=new Float32Array(W*H),img=heatCtx.createImageData(W,H);
   for(const [x,y] of hits){
@@ -58,7 +58,7 @@ function heatmap(hits){
   let max=1;for(const value of grid)max=Math.max(value,max);
   for(let i=0;i<grid.length;i++){
     const f=Math.sqrt(grid[i]/max);
-    img.data.set([40+215*f*f,138+100*f,255-145*f,Math.min(203,255*f)],4*i);
+    img.data.set([40+215*f*f,138+100*f,255-145*f,Math.min(164,212*f)],4*i);
   }
   heatCtx.putImageData(img,0,0);
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(heat,0,0,W*cell,H*cell);ctx.restore();
@@ -105,8 +105,11 @@ function tooltip(e){
   let best=11,hit;
   for(const [x,y,s] of hits){
     const d=Math.hypot(x-e.offsetX,y-e.offsetY);
+    if(s===chosen&&d<8){hit=s;break}
     if(d<best){best=d;hit=s}
   }
+  clearTimeout(tooltip.hide);
+  tooltip.hide=setTimeout(()=>{tip.hidden=true},2600);
   tip.hidden=!hit;
   if(!hit)return;
   tip.textContent=hit.name+' · '+hit.operator+'\n'+Math.round(hit.pos.alt)+' km   '+hit.pos.speed.toFixed(2)+' km/s\nHelsinki elevation '+hit.pos.el.toFixed(1)+'°';
