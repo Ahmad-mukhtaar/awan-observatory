@@ -1,30 +1,32 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Awan Observatory · Helsinki</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <header><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="21" ry="6" transform="rotate(-38 20 20)"/><circle cx="29" cy="10" r="3" fill="currentColor"/></svg><h1>Awan <span>Observatory</span></h1><time id="clock"></time><button id="info">Sources ↗</button></header>
+<div id="jump"><a href="#space">Orbit</a><a href="#station">Sky</a><a href="#upcoming">Passes</a><a href="#north">Aurora</a><a href="#telemetry">Space weather</a></div>
 <main>
 <section id="space">
-<canvas aria-label="Interactive Earth with satellite tracks. Drag to rotate."></canvas>
+<div id="universe"></div><canvas id="earth"></canvas><canvas id="overlay" aria-label="Interactive Earth with satellite tracks. Drag to rotate."></canvas>
 <div class="top"><small>Orbital view</small>
-<nav aria-label="Satellite groups"><button data-group="ice" aria-pressed="true">ICEYE</button><button data-group="sar" aria-pressed="false">Other SAR</button><button data-group="star" aria-pressed="false">Starlink</button></nav><select aria-label="Select satellite" id="sat"><option>Loading orbits…</option></select><div id="stats"></div></div>
-<div class="tools"><button id="home" title="Center Helsinki" aria-label="Center Helsinki">◎</button><button id="spin" aria-label="Toggle rotation">Ⅱ</button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
-<div class="bottom"><div class="row"><small id="date"></small><button id="live">● Now</button></div><input id="seek" type="range" min="-360" max="360" value="0" aria-label="Orbit offset in minutes"><div class="row"><span>−6h</span><span>−3h</span><span>Now</span><span>+3h</span><span>+6h</span></div></div>
+<nav aria-label="Satellite groups"><button data-group="ice" aria-pressed="true">ICEYE</button><button data-group="sar" aria-pressed="false">Other SAR</button><button data-group="star" aria-pressed="false">Starlink</button></nav><div id="modes"><button id="all" aria-pressed="true">View all</button><button id="local" aria-pressed="false">Helsinki</button></div><select aria-label="Select satellite" id="sat"><option>Loading orbits…</option></select><div id="stats"></div><div id="position"></div></div>
+<div class="tools"><button id="follow" title="Track selected satellite" aria-label="Track selected satellite" aria-pressed="false">⌖</button><button id="home" title="Center Helsinki" aria-label="Center Helsinki">◎</button><button id="spin" aria-label="Toggle rotation">Ⅱ</button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
+<div class="bottom"><div class="row"><small id="date"></small><button id="play" aria-pressed="false">▶ 60×</button><button id="live">● Now</button></div><input id="seek" type="range" min="-720" max="720" step="0.1" value="0" aria-label="Orbit offset in minutes"><div class="row"><span>−12h</span><span>−6h</span><span>Now</span><span>+6h</span><span>+12h</span></div></div>
 </section>
 <aside>
-<article><small>Ground station</small><h2>Helsinki <em>FI</em></h2><div id="weather">Connecting to Open-Meteo…</div><div id="sky"></div></article>
-<article><small>Upcoming passes · above 10°</small><div id="scope"></div><div id="passes">Calculating…</div></article>
-<article><small>Aurora outlook</small><h2 id="aurora">Checking…</h2><div id="forecast"></div><div id="wind"></div></article>
+<article id="station"><small>Ground station</small><h2>Helsinki <em>FI</em></h2><div id="weather">Connecting to Open-Meteo…</div><div id="sky"></div></article>
+<article id="upcoming"><small>Upcoming passes · above 10°</small><div id="filters"><select id="hours" aria-label="Pass window"><option value="1">Next hour</option><option value="3">Next 3 hours</option><option selected value="6">Next 6 hours</option><option value="12">Next 12 hours</option></select><button id="checkAll">Show all</button><button id="clear">Clear</button></div><div id="scope"></div><div id="passes">Calculating…</div></article>
+<article id="north"><button id="refresh">Refresh ↻</button><small>Aurora outlook</small><h2 id="aurora">Checking…</h2><div id="forecast"></div><canvas id="polar" width="640" height="360" aria-label="Northern Europe aurora forecast"></canvas><label><input id="layer" type="checkbox" checked> Show aurora on Earth</label><div id="legend">OVATION · 0% <i></i> 100%</div><div id="updated"></div></article>
+<article id="telemetry"><small>Space weather · last 3 hours</small><div id="wind"></div></article>
 </aside>
 </main>
 <dialog><button id="close">Close ×</button><h2>Data sources</h2>
-<p><a href="https://celestrak.org/NORAD/elements/">CelesTrak</a> orbital elements and satellite.js SGP4 estimates. Lines show ground tracks. ICEYE and other SAR use the public SAR catalog. Starlink passes refer to the selected satellite. Pass times mark the 10° crossing in Helsinki local time. A pass doesn't guarantee visibility.</p>
+<p><a href="https://celestrak.org/NORAD/elements/">CelesTrak</a> orbital elements and satellite.js SGP4 estimates. The amber arc follows the estimated orbit at altitude. The brighter half shows the next 48 minutes. Starlink background positions refresh every 15 simulated seconds. Select a pass to preview its peak. ICEYE and other SAR use the public SAR catalog. Passes cover the chosen group. Predictions are sampled every 20 seconds for SAR and 60 seconds for Starlink. Short grazing passes may be missed. Pass times mark the 10° crossing in Helsinki local time. A pass doesn't guarantee visibility.</p>
 <p id="epoch"></p>
-<p><a href="https://open-meteo.com/">Weather by Open-Meteo</a> · CC BY 4.0. Sun and Moon calculated using SunCalc. Geography by Natural Earth via world-atlas.</p>
-<p><a href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">NOAA SWPC</a> OVATION at the nearest grid point, planetary Kp and solar wind data. Clouds and daylight can obscure aurora. Only the orbital view follows the slider.</p>
+<p><a href="https://open-meteo.com/">Weather by Open-Meteo</a> · CC BY 4.0. Sun and Moon calculated using SunCalc. Earth, night sky and illustrative cloud textures via <a href="https://github.com/vasturiano/three-globe">three-globe</a>. Coastlines by Natural Earth via world-atlas. Cloud textures are illustrative. The weather panel uses local forecast data.</p>
+<p><a href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">NOAA SWPC</a> OVATION at the nearest grid point, planetary Kp and solar wind data. Clouds and daylight can obscure aurora. The globe follows simulated time. The aurora layer and side panels stay on current observations and forecasts. Times are local to Helsinki.</p>
 <a href="https://github.com/Ahmad-mukhtaar/awan-observatory">GitHub repository ↗</a></dialog>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
-<script src="app.js?v=2"></script></html>
+<script src="planet.js?v=3"></script><script src="app.js?v=3"></script></html>
