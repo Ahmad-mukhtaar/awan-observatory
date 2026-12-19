@@ -44,24 +44,38 @@ function drawPlane(path,project3,planeRadius){
   }
   ctx.restore();
 }
-const heat=document.createElement('canvas'),heatCtx=heat.getContext('2d');
-function heatmap(hits){
-  const cell=7,W=Math.ceil(w/cell),H=Math.ceil(h/cell);
-  heat.width=W;heat.height=H;
-  const grid=new Float32Array(W*H),img=heatCtx.createImageData(W,H);
-  for(const [x,y] of hits){
-    const i=Math.floor(x/cell),j=Math.floor(y/cell);
-    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
-      if(i+a>=0&&i+a<W&&j+b>=0&&j+b<H)grid[(j+b)*W+i+a]+=1/(1+2*(a*a+b*b));
+let cells=[],lastGrid=0,gridKey='';
+function heatmap(hits,project){
+  const key=revision+'-'+muted.size+'-'+local+'-'+near.size;
+  if(gridKey!==key||Math.abs(lastGrid-simTime)>=15000){
+    const counts=new Map();
+    for(const s of fleet){
+      if(!visible(s)||!s.pos)continue;
+      const [x,y]=s.pos.point,i=Math.floor((x+180)/5),j=Math.min(35,Math.floor((1+Math.sin(y*rad))*18));
+      const k=i+j*72;counts.set(k,(counts.get(k)||0)+1);
     }
+    const max=Math.max(1,...counts.values());
+    cells=Array.from(counts,([k,n])=>[k%72*5-180,Math.floor(k/72),Math.sqrt(n/max)]);
+    lastGrid=simTime;gridKey=key;
   }
-  let max=1;for(const value of grid)max=Math.max(value,max);
-  for(let i=0;i<grid.length;i++){
-    const f=Math.sqrt(grid[i]/max);
-    img.data.set([40+215*f*f,138+100*f,255-145*f,Math.min(164,212*f)],4*i);
+  for(const [x,j,f] of cells){
+    const bottom=Math.asin(j/18-1)/rad,top=Math.asin((j+1)/18-1)/rad;
+    const poly=[[x,bottom],[x+5,bottom],[x+5,top],[x,top]].map(p=>project(p));
+    if(poly.some(p=>!p))continue;
+    ctx.fillStyle='rgba('+Math.round(40+215*f*f)+','+Math.round(138+100*f)+','+Math.round(255-145*f)+','+(.06+.55*f)+')';
+    ctx.beginPath();for(const p of poly)ctx.lineTo(...p);ctx.closePath();ctx.fill();
   }
-  heatCtx.putImageData(img,0,0);
-  ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(heat,0,0,W*cell,H*cell);ctx.restore();
+}
+function closeCamera(){
+  if(!chosen?.pos||!planet.gpu||!['Nadir','Chase'].includes($('camera').value))return;
+  const g=satellite.gstime(new Date(simTime)),pos=orbitPoint(chosen,simTime,g),next=orbitPoint(chosen,simTime+1000,g);
+  if(!pos||!next)return;
+  const outward=unit(pos),rightDir=unit(cross(next,outward)),tangent=unit(cross(outward,rightDir));
+  const chase=$('camera').value==='Chase';
+  const eye=chase?pos.map((v,i)=>v+.035*outward[i]-.07*tangent[i]):pos;
+  const forwardDir=chase?unit(pos.map((v,i)=>v-eye[i])):outward.map(v=>-v);
+  const upDir=cross(rightDir,forwardDir);
+  return {eye,forwardDir,upDir,rightDir};
 }
 const moonCanvas=document.createElement('canvas'),moonCtx=moonCanvas.getContext('2d');
 moonCanvas.width=moonCanvas.height=96;
@@ -80,8 +94,8 @@ function moonAt(t){
 function drawMoon(ms,x,y,R,E,N,V){
   const moon=moonAt(simTime);if(!moon)return;
   const a=dot(moon.dir,E),b=dot(moon.dir,N),z=dot(moon.dir,V);
-  const orbitRadius=1.46*R*moon.distance/384400;
-  const px=x+a*orbitRadius,py=y-b*orbitRadius,radius=Math.max(9,Math.min(24,R*.073));
+  const orbitRadius=$('trueMoon').checked?R*moon.distance/6371:1.46*R*moon.distance/384400;
+  const px=x+a*orbitRadius,py=y-b*orbitRadius,radius=$('trueMoon').checked?R*1737/6371:Math.max(9,Math.min(24,R*.073));
   if(z<0&&Math.hypot(px-x,py-y)<R+radius)return;
   if(ms-moonTime>85){
     moonTime=ms;

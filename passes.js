@@ -10,16 +10,38 @@ onmessage=({data:{records,start,hours}})=>{
   for(let i=0;i<records.length;i++){
     const rec=records[i];
     let pass;
+    function elevation(t){
+      const date=new Date(t),pos=satellite.propagate(rec,date)?.position;
+      return pos?satellite.ecfToLookAngles(observer,satellite.eciToEcf(pos,satellite.gstime(date))).elevation*180/Math.PI:-90;
+    }
+    function crossing(a,b,rising){
+      while(b-a>900){
+        const m=(a+b)/2;
+        if((elevation(m)>=10)===rising)b=m;else a=m;
+      }
+      return Math.round((a+b)/2);
+    }
     for(const [date,g] of times){
       if(!pass&&+date>end)break;
       const pos=satellite.propagate(rec,date)?.position;
       if(!pos)continue;
       const el=satellite.ecfToLookAngles(observer,satellite.eciToEcf(pos,g)).elevation*180/Math.PI;
       if(el>=10){
-        if(!pass)pass={i,rise:+date,peak:el,at:+date};
+        if(!pass){
+          let before=+date-step;
+          if(+date===start)while(before>start-900000&&elevation(before)>=10)before-=step;
+          pass={i,rise:crossing(before,+date,true),peak:el,at:+date};
+        }
         if(el>pass.peak){pass.peak=el;pass.at=+date}
       }else if(pass){
-        rows.push({...pass,set:+date});pass=null;
+        const set=crossing(+date-step,+date,false);
+        let a=pass.rise,b=set;
+        while(b-a>1200){
+          const l=a+(b-a)/3,r=b-(b-a)/3;
+          if(elevation(l)<elevation(r))a=l;else b=r;
+        }
+        const at=Math.round((a+b)/2);
+        rows.push({i,rise:pass.rise,peak:elevation(at),at,set});pass=null;
       }
     }
     if(i%500===499){postMessage({rows,progress:i+1});rows=[]}

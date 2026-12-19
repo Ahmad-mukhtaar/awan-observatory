@@ -17,16 +17,25 @@ function makePlanet(canvas){
     attach(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}');
     attach(gl.FRAGMENT_SHADER,`
 precision highp float;
-uniform vec3 E,N,V,S;
+uniform vec3 E,N,V,S,eye,forwardDir,upDir,rightDir;
+uniform float styleId,closeView;
 uniform vec2 center;
 uniform float radius,cloudShift,relief,waterMask;
 uniform sampler2D dayMap,nightMap,cloudMap,oval,normalMap,specMap;
 void main(){
   vec2 q=(gl_FragCoord.xy-center)/radius;
   float d=length(q);
-  if(d>1.085)discard;
+  if(closeView<.5&&d>1.085)discard;
   float z=sqrt(max(0.,1.-d*d));
   vec3 n=normalize(q.x*E+q.y*N+z*V);
+  if(closeView>.5){
+    vec3 ray=normalize(forwardDir+.7*(q.x*rightDir+q.y*upDir));
+    float b=dot(eye,ray);
+    float hit=b*b-dot(eye,eye)+1.;
+    if(hit<0.||b>0.)discard;
+    n=normalize(eye+ray*(-b-sqrt(hit)));
+    d=0.;z=max(.001,dot(-ray,n));
+  }
   float mu=dot(n,S);
   float light=smoothstep(-.19,.105,mu);
   vec3 rayleigh=vec3(.17,.48,1.);
@@ -60,6 +69,11 @@ void main(){
   color=mix(color,air,optical*(.15+.68*light));
   color+=sunset*twilight*(.085+.26*pow(1.-z,2.));
   color+=air*pow(1.-z,4.)*(.15+.38*light);
+  if(styleId>.5&&styleId<1.5){
+    vec2 g=abs(fract(uv*vec2(36.,18.)+.5)-.5);
+    float grid=1.-smoothstep(.0,.015,min(g.x,g.y));
+    color=vec3(.024,.068,.11)+(1.-water)*vec3(.12,.22,.23)+grid*vec3(.06,.13,.15)+.15*day;
+  }else if(styleId>1.5)color=night*vec3(1.35,1.15,.85)+vec3(.006,.02,.048)+.4*air*pow(1.-z,4.);
   vec4 aur=texture2D(oval,uv);
   color=mix(color,aur.rgb,aur.a*.78);
   gl_FragColor=vec4(color,1.);
@@ -109,7 +123,7 @@ void main(){
   }
   const soft=document.createElement('canvas'),out=gl?null:canvas.getContext('2d');
   let previous=0;
-  function render(x,y,r,basis,sun,shift,ms){
+  function render(x,y,r,basis,sun,shift,ms,cam){
     if(!images[0])return false;
     const [E,N,V]=basis;
     if(gl){
@@ -119,6 +133,9 @@ void main(){
       gl.uniform1f(uniform('radius'),r);gl.uniform1f(uniform('cloudShift'),shift);
       gl.uniform1f(uniform('relief'),images[4]?1:0);
       gl.uniform1f(uniform('waterMask'),images[5]?1:0);
+      gl.uniform1f(uniform('styleId'),document.getElementById('surface').selectedIndex);
+      gl.uniform1f(uniform('closeView'),cam?1:0);
+      if(cam)for(const [k,v] of Object.entries(cam))gl.uniform3fv(uniform(k),v);
       gl.drawArrays(gl.TRIANGLES,0,3);
     }else if(dirty||ms-previous>55){
       previous=ms;dirty=false;
@@ -144,5 +161,5 @@ void main(){
     }
     return true;
   }
-  return {render,aurora:c=>upload(3,c)};
+  return {gpu:!!gl,render,aurora:c=>upload(3,c)};
 }
