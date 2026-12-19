@@ -19,8 +19,8 @@ function makePlanet(canvas){
 precision highp float;
 uniform vec3 E,N,V,S;
 uniform vec2 center;
-uniform float radius,cloudShift;
-uniform sampler2D dayMap,nightMap,cloudMap,oval;
+uniform float radius,cloudShift,relief,waterMask;
+uniform sampler2D dayMap,nightMap,cloudMap,oval,normalMap,specMap;
 void main(){
   vec2 q=(gl_FragCoord.xy-center)/radius;
   float d=length(q);
@@ -28,22 +28,38 @@ void main(){
   float z=sqrt(max(0.,1.-d*d));
   vec3 n=normalize(q.x*E+q.y*N+z*V);
   float mu=dot(n,S);
-  float light=smoothstep(-.15,.18,mu);
-  vec3 blue=vec3(.18,.53,1.);
+  float light=smoothstep(-.19,.105,mu);
+  vec3 rayleigh=vec3(.17,.48,1.);
+  vec3 sunset=vec3(1.,.34,.10);
+  float twilight=exp(-abs(mu+.03)*14.);
+  vec3 air=mix(rayleigh,sunset,.72*twilight);
   if(d>1.){
-    float a=exp(-58.*(d-1.))*(.15+.6*light);
-    gl_FragColor=vec4(blue*a,a);return;
+    float a=exp(-88.*(d-1.))*(.12+.72*light+.22*twilight);
+    gl_FragColor=vec4(air*a,a);return;
   }
   vec2 uv=vec2(atan(n.y,n.x)/6.2831853+.5,.5-asin(clamp(n.z,-1.,1.))/3.14159265);
   vec3 day=texture2D(dayMap,uv).rgb;
   vec3 night=texture2D(nightMap,uv).rgb;
-  vec4 clouds=texture2D(cloudMap,vec2(fract(uv.x+cloudShift),uv.y));
+  float water=mix(smoothstep(.02,.18,day.b-day.r),texture2D(specMap,uv).r,waterMask);
+  vec3 east=normalize(vec3(-n.y,n.x,0.)+vec3(1e-6,0.,0.));
+  vec3 north=cross(n,east);
+  vec2 bump=texture2D(normalMap,uv).rg*2.-1.;
+  vec3 terrain=normalize(n+relief*(1.-water)*1.8*(bump.x*east-bump.y*north));
+  float direct=max(0.,dot(terrain,S));
+  float glint=pow(max(0.,dot(reflect(-S,n),V)),110.)*water*max(0.,mu);
+  vec2 cloudUV=vec2(fract(uv.x+cloudShift*(.65+.35*cos(n.z*5.))),uv.y);
+  vec4 clouds=texture2D(cloudMap,cloudUV);
   float c=clouds.a*clouds.r;
-  vec3 lit=mix(day,vec3(.97,.99,1.),c*.78)*(.48+.72*sqrt(max(mu,0.)));
-  vec3 dark=night*vec3(1.25,1.1,.94)+day*vec3(.055,.105,.18)+vec3(.006,.016,.042)+c*.06;
+  vec4 shadow=texture2D(cloudMap,cloudUV+vec2(dot(S,east),-dot(S,north))*.0018);
+  vec3 lit=day*(.32+.92*sqrt(direct))*(1.-shadow.a*shadow.r*.22);
+  lit+=vec3(.88,.81,.69)*glint;
+  lit=mix(lit,vec3(.94,.97,1.)*(.46+.64*sqrt(max(mu,0.))),c*.88);
+  vec3 dark=night*vec3(1.24,1.10,.96)*(1.-.6*c)+day*vec3(.036,.064,.11)+vec3(.004,.012,.033)+c*.045;
   vec3 color=mix(dark,lit,light);
-  color+=vec3(.38,.115,.025)*exp(-abs(mu)*19.)*(.25+.75*(1.-z));
-  color+=blue*pow(1.-z,3.8)*(.25+.7*light);
+  float optical=1.-exp(-.048/max(.025,z));
+  color=mix(color,air,optical*(.15+.68*light));
+  color+=sunset*twilight*(.085+.26*pow(1.-z,2.));
+  color+=air*pow(1.-z,4.)*(.15+.38*light);
   vec4 aur=texture2D(oval,uv);
   color=mix(color,aur.rgb,aur.a*.78);
   gl_FragColor=vec4(color,1.);
@@ -52,7 +68,7 @@ void main(){
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
-    ['dayMap','nightMap','cloudMap','oval'].forEach((name,i)=>{
+    ['dayMap','nightMap','cloudMap','oval','normalMap','specMap'].forEach((name,i)=>{
       gl.activeTexture(gl.TEXTURE0+i);textures[i]=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,textures[i]);
       gl.uniform1i(uniform(name),i);
       for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
@@ -62,6 +78,7 @@ void main(){
   }
   function upload(i,img){
     if(gl){
+      if(img.width>gl.getParameter(gl.MAX_TEXTURE_SIZE))return;
       gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
     }else{
@@ -69,12 +86,27 @@ void main(){
       const a=c.getContext('2d');a.drawImage(img,0,0,c.width,c.height);maps[i]=a.getImageData(0,0,c.width,c.height).data;
     }
     images[i]=img;dirty=true;
+    if(i<2)document.getElementById(i?'nightRes':'dayRes').textContent=img.width+' px';
   }
   files.forEach((file,i)=>{
-    const im=new Image();im.crossOrigin='anonymous';im.onload=()=>upload(i,im);
+    const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{if(!images[i]||images[i].width<im.width)upload(i,im)};
     im.onerror=()=>{im.onerror=null;im.src='https://unpkg.com/three-globe/example/'+file};
     im.src=url+file;
   });
+  if(gl){
+    const fetchMap=(i,path)=>{
+      const im=new Image();im.crossOrigin='anonymous';
+      im.onload=()=>{if(!images[i]||images[i].width<im.width)upload(i,im)};
+      im.src=path;
+    };
+    const base='https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/textures/planets/';
+    fetchMap(4,base+'earth_normal_2048.jpg');fetchMap(5,base+'earth_specular_2048.jpg');
+    if(gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192&&(navigator.deviceMemory||8)>=6&&!navigator.connection?.saveData){
+      const root='https://upload.wikimedia.org/wikipedia/commons/';
+      fetchMap(0,root+'0/04/Solarsystemscope_texture_8k_earth_daymap.jpg');
+      fetchMap(1,root+'b/b3/Solarsystemscope_texture_8k_earth_nightmap.jpg');
+    }
+  }
   const soft=document.createElement('canvas'),out=gl?null:canvas.getContext('2d');
   let previous=0;
   function render(x,y,r,basis,sun,shift,ms){
@@ -85,6 +117,8 @@ void main(){
       for(const [k,v] of Object.entries({E,N,V,S:sun}))gl.uniform3fv(uniform(k),v);
       gl.uniform2f(uniform('center'),x,canvas.height-y);
       gl.uniform1f(uniform('radius'),r);gl.uniform1f(uniform('cloudShift'),shift);
+      gl.uniform1f(uniform('relief'),images[4]?1:0);
+      gl.uniform1f(uniform('waterMask'),images[5]?1:0);
       gl.drawArrays(gl.TRIANGLES,0,3);
     }else if(dirty||ms-previous>55){
       previous=ms;dirty=false;
@@ -97,7 +131,8 @@ void main(){
         const z=Math.sqrt(k),X=E[0]*u+N[0]*v+V[0]*z,Y=E[1]*u+N[1]*v+V[1]*z,Z=N[2]*v+V[2]*z;
         const index=4*((1024+Math.atan2(Y,X)*1024/Math.PI&2047)+2048*Math.min(1023,Math.floor(512-Math.asin(Z)*1024/Math.PI)));
         const l=X*sun[0]+Y*sun[1]+Z*sun[2],f=Math.min(1,Math.max(0,l*3+.46)),ptr=4*(i+m*j);
-        const c=cloud?cloud[index]*cloud[index+3]/65025:0;
+        const ci=(index&~8191)+((index+4*Math.floor(shift*2048))&8191);
+        const c=cloud?cloud[ci]*cloud[ci+3]/65025:0;
         for(let b=0;b<3;b++){
           let value=(day[index+b]*(1-c*.74)+190*c)*(.53+.65*Math.sqrt(Math.max(0,l)))*f+((night?.[index+b]||0)+day[index+b]*.12+5+c*18)*(1-f)+(40+b*85)*(1-z)**4;
           if(oval)value+=(oval[index+b]-value)*oval[index+3]/330;

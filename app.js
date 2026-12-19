@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), here=[24.94,60.17], rad=Math.PI/180;
 const format=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t).toLocaleString('en-GB',{...opts,timeZone:'Europe/Helsinki'});
 const row=(a,b)=>'<div class="data">'+a+'<b>'+b+'</b></div>';
 const get=async url=>{
-  const r=await fetch(url,{signal:AbortSignal.timeout(18000)});
+  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(18000)});
   if(!r.ok)throw Error(r.status);
   return r.json();
 };
@@ -119,20 +119,13 @@ function state(s,t){
   return {point:[q.longitude/rad,q.latitude/rad],alt:q.height,speed:Math.hypot(...Object.values(p.velocity)),el:satellite.ecfToLookAngles(observer,satellite.eciToEcf(p.position,g)).elevation/rad};
 }
 let group='ice',revision=0,passJob=0;
+// Remove only this app's legacy v4 orbital data. New sessions use RAM only.
+try{for(const key of ['obs-sar','gp-resource','gp-stations','gp-science'])localStorage.removeItem(key)}catch{}
+if(window.caches)caches.delete('awan-ephemeris-v1').catch(()=>{});
 const catalogs=new Map();
 async function starCatalog(){
-  // Persist the large public catalog across reloads without using localStorage quota.
-  let db,old;
-  try{
-    db=await caches.open('awan-ephemeris-v1');
-    const saved=await db.match('./star-catalog');
-    if(saved)old=await saved.json();
-  }catch{}
-  if(old?.data?.length&&Date.now()-old.time<10800000)return old.data;
-  async function save(data){
-    const entry={time:Date.now(),data};
-    catalogs.set('starlink',entry);
-    try{await db?.put('./star-catalog',new Response(JSON.stringify(entry)))}catch{}
+  function save(data){
+    catalogs.set('starlink',{time:Date.now(),data});
     return data;
   }
   try{
@@ -141,7 +134,7 @@ async function starCatalog(){
   }catch{}
   for(const mirror of ['astrion-tech/celestrak-mirror','caelo-works/tle-mirror']){
     try{
-      const response=await fetch('https://raw.githubusercontent.com/'+mirror+'/main/tle/starlink.tle',{signal:AbortSignal.timeout(14000)});
+      const response=await fetch('https://raw.githubusercontent.com/'+mirror+'/main/tle/starlink.tle',{cache:'no-store',signal:AbortSignal.timeout(14000)});
       if(!response.ok)continue;
       const lines=(await response.text()).split(/\r?\n/),data=[];
       for(let i=0;i<lines.length-2;i++){
@@ -154,23 +147,19 @@ async function starCatalog(){
       if(data.length)return save(data);
     }catch{}
   }
-  return old?.data||catalogs.get('starlink')?.data||[];
+  return catalogs.get('starlink')?.data||[];
 }
 async function catalog(key){
   const cached=catalogs.get(key);
   if(cached&&Date.now()-cached.time<10800000)return cached.data;
   if(key==='starlink')return starCatalog();
-  let cache;
-  try{cache=JSON.parse(localStorage.getItem('obs-'+key))}catch{}
-  if(cache&&Date.now()-cache.time<10800000)return cache.data;
   try{
     const data=await get('https://celestrak.org/NORAD/elements/gp.php?GROUP='+key+'&FORMAT=JSON');
     if(!Array.isArray(data)||!data.length)throw Error();
     const entry={time:Date.now(),data};
     catalogs.set(key,entry);
-    if(key!=='starlink')try{localStorage.setItem('obs-'+key,JSON.stringify(entry))}catch{}
     return data;
-  }catch{return cache?.data||cached?.data||[]}
+  }catch{return cached?.data||[]}
 }
 let worker,events=[],local=false,muted=new Set(),near=new Set(),limit=60,busy=false;
 const visible=s=>!muted.has(s.name)&&(!local||near.has(s));
@@ -238,7 +227,7 @@ $('checkAll').onclick=()=>{muted.clear();rebuildOptions();showPasses()};
 $('clear').onclick=()=>{for(const s of near)muted.add(s.name);rebuildOptions();showPasses()};
 $('hours').onchange=()=>{showPasses();passes()};
 function select(s,move=true){
-  chosen=s;track=[];
+  chosen=s;track=[];pathGroup='';$('sat').style.setProperty('--operator',s?.color||'#526373');
   if(!s){$('stats').textContent=$('position').textContent=$('epoch').textContent='';return}
   $('sat').value=s.name;
   $('epoch').textContent=s.name+' · orbit epoch '+s.epoch+' UTC'+(s.mirror?' via '+s.mirror:'');
@@ -266,12 +255,16 @@ async function orbits(){
     if(Math.abs(Date.now()-Date.parse(x.EPOCH.replace(/Z?$/,'Z')))>604800000)continue;
     try{
       const s={name,rec:x.a?satellite.twoline2satrec(x.a,x.b):satellite.json2satrec(x),epoch:x.EPOCH.replace(/Z$/, ""),mirror:x.mirror};
-      if(s.rec&&!s.rec.error)fleet.push(s);
+      if(s.rec&&!s.rec.error)fleet.push(Object.assign(s,identify(s)));
     }catch{}
   }
   fleet.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   if(!fleet.length){
     $('sat').replaceChildren(new Option('Orbits unavailable'));$('passes').textContent='No recent orbital elements available. Select a group to retry.';return;
+  }
+  $('legendOps').replaceChildren();
+  for(const [name,color] of new Map(fleet.map(s=>[s.operator,s.color]))){
+    const tag=document.createElement('span');tag.style.color=color;tag.textContent='● '+name;$('legendOps').append(tag);
   }
   lastCloud=-Infinity;passes();chosen=fleet.find(s=>s.name===previous)||fleet[0];
   rebuildOptions();select(local?undefined:chosen,false);
@@ -306,15 +299,17 @@ function tick(){
   const p=chosen.pos;
   $('stats').textContent=Math.round(p.alt)+' km  ·  '+p.speed.toFixed(2)+' km/s  ·  '+$('sat').length+' shown';
   $('position').textContent=p.point[1].toFixed(2)+'° lat  '+p.point[0].toFixed(2)+'° lon  ·  '+p.el.toFixed(1)+'° elev.';
-  track=[];
-  for(let i=-48;i<=48;i++){
-    const v=state(chosen,t+i*60000);
-    if(v)track.push(v);
-  }
+  track=orbit(chosen,t,180);
 }
 function rotation(value){spin=value;$('spin').textContent=spin?'Ⅱ':'▷'}
-function follow(v){following=v;$('follow').setAttribute('aria-pressed',v)}
-function fly(point){goal=point.slice()}
+function follow(v){following=v;if(!v)flight=null;$('follow').setAttribute('aria-pressed',v)}
+let momentum=[0,0],flight=null;
+function fly(point){
+  momentum=[0,0];
+  const delta=((point[0]-lon)%360+540)%360-180;
+  const length=Math.hypot(delta,point[1]-lat);
+  flight={start:performance.now(),from:[lon,lat],delta:[delta,point[1]-lat],duration:reduced.matches?1:650+length*5};
+}
 function play(v){playing=v;$('play').setAttribute('aria-pressed',v);$('play').textContent=v?'Ⅱ 60×':'▶ 60×'}
 function seek(value){offset=Math.max(-720,Math.min(720,value));$('seek').value=offset;tick()}
 $('home').onclick=()=>{follow(false);fly(here);targetZoom=1};
@@ -326,12 +321,15 @@ $('seek').oninput=e=>{play(false);seek(+e.target.value)};
 $('live').onclick=()=>{play(false);seek(0)};
 $('play').onclick=()=>{if(offset>=720)seek(0);play(!playing)};
 canvas.onpointerdown=e=>{
+  tooltip();momentum=[0,0];flight=null;
   canvas.setPointerCapture(e.pointerId);
   drag=[e.clientX,e.clientY,lon,lat];
 };
 canvas.onpointermove=e=>{
-  if(!drag||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)return;
-  follow(false);goal=null;
+  if(!drag){if(e.pointerType==='mouse')tooltip(e);return}
+  if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)return;
+  follow(false);flight=null;
+  momentum=[Math.min(1.4,Math.max(-1.4,-e.movementX*.14)),Math.min(1.2,Math.max(-1.2,e.movementY*.14))];
   lon=drag[2]-(e.clientX-drag[0])*55/(r*zoom);
   lat=Math.max(-89,Math.min(89,drag[3]+(e.clientY-drag[1])*55/(r*zoom)));
 };
@@ -343,6 +341,11 @@ canvas.onpointerup=e=>{
   drag=null;
 };
 canvas.onpointercancel=()=>drag=null;
+canvas.onpointerleave=()=>tooltip();
+canvas.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey||w<700)return;
+  e.preventDefault();targetZoom=Math.min(4,Math.max(.65,targetZoom*Math.exp(-e.deltaY*.0015)));
+},{passive:false});
 tick();setInterval(()=>{if(!playing)tick()},1000);orbits();setInterval(orbits,10800000);
 setInterval(()=>{if(fleet.length&&!busy)passes()},300000);
 setInterval(()=>{if(events.length&&!busy){showPasses();if(local)rebuildOptions()}},60000);
@@ -362,12 +365,7 @@ function trails(){
   const stride=Math.max(1,Math.floor(fleet.length/10));
   for(let i=0;i<fleet.length&&paths.length<8;i+=stride){
     const s=fleet[i];if(!visible(s)||s===chosen||!s.pos)continue;
-    const points=[];
-    for(let j=-20;j<=20;j++){
-      const p=state(s,simTime+j*60000);
-      if(p)points.push(p);
-    }
-    paths.push(points);
+    paths.push({points:orbit(s,simTime,64,.55),color:s.color});
   }
   return paths;
 }
@@ -382,17 +380,26 @@ function draw(ms){
   const ease=1-Math.exp(-dt/310);
   zoom+=(targetZoom-zoom)*ease;
   if(!drag){
-    const aim=following&&chosen?.pos?chosen.pos.point:goal;
-    if(aim){
-      const dl=((aim[0]-lon)%360+540)%360-180,db=aim[1]-lat;
-      lon+=dl*ease;lat+=db*ease;if(Math.abs(dl)+Math.abs(db)<.18)goal=null;
-    }else if(spin&&!local)lon+=dt*.0014;
+    if(flight){
+      const f=flight,k=Math.min(1,Math.max(0,(ms-f.start)/f.duration)),u=k*k*k*(10+k*(-15+6*k));
+      lon=f.from[0]+u*f.delta[0];lat=f.from[1]+u*f.delta[1];
+      if(k===1)flight=null;
+    }else if(following&&chosen?.pos){
+      lon+=(((chosen.pos.point[0]-lon)%360+540)%360-180)*ease;
+      lat+=(chosen.pos.point[1]-lat)*ease;
+    }else{
+      if(!reduced.matches){
+        lon+=momentum[0]*dt/16;lat=Math.max(-89,Math.min(89,lat+momentum[1]*dt/16));
+        momentum[0]*=Math.exp(-dt/240);momentum[1]*=Math.exp(-dt/240);
+      }
+      if(spin&&!local)lon+=dt*.0014;
+    }
   }
-  const x=w/2,y=h*.5+(w<700?48:24),R=r*zoom;
+  const x=w/2,y=h*.5+(w<700?48:24),R=r*zoom*(flight?1-.12*Math.sin(Math.PI*Math.min(1,Math.max(0,(ms-flight.start)/flight.duration))):1);
   const E=vector([lon+90,0]),N=vector([lon,lat+90]),V=vector([lon,lat]);
   ctx.clearRect(0,0,w,h);
   $('universe').style.transform='translate('+(-Math.sin(lon*rad)*4)+'%,'+(lat*.045)+'%)';
-  if(!planet.render(x*ratio,y*ratio,R*ratio,[E,N,V],vector(sun),(simTime%86400000)/86400000*.012,ms)){
+  if(!planet.render(x*ratio,y*ratio,R*ratio,[E,N,V],vector(sun),((simTime+ms%1000)/86400000*.038)%1,ms)){
     ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fillStyle='#102842';ctx.fill();
     if(land){
       const proj=d3.geoOrthographic().translate([x,y]).scale(R).rotate([-lon,-lat]);
@@ -404,11 +411,22 @@ function draw(ms){
     if(dot(V,n)<0&&u*u+v*v<1)return;
     return [x+u*R,y-v*R];
   }
-  ctx.strokeStyle='#aed4ff45';ctx.lineWidth=.85;
+  const project3=(p,force=false)=>{
+    if(!p)return;
+    const a=dot(E,p),b=dot(N,p);
+    if(!force&&dot(V,p)<0&&a*a+b*b<1)return;
+    return [x+a*R,y-b*R];
+  };
+  if($('moon').checked)drawMoon(ms,x,y,R,E,N,V);
+  ctx.save();
+  ctx.globalAlpha=Number($('opacity').value)/100;
+  if($('plane').checked&&track.length)drawPlane(track,project3,R);
+  ctx.lineWidth=.9;
   for(const arc of trails()){
     ctx.beginPath();let drawing=false;
-    for(const v of arc){
-      const p=project(v.point,v.alt);
+    ctx.strokeStyle=arc.color+'63';
+    for(const v of arc.points){
+      const p=project3(v);
       if(!p){drawing=false;continue}
       if(drawing)ctx.lineTo(...p);else ctx.moveTo(...p);
       drawing=true;
@@ -417,13 +435,17 @@ function draw(ms){
   }
   let prev;
   for(let i=0;i<track.length;i++){
-    const p=project(track[i].point,track[i].alt);
+    const p=project3(track[i]);
     if(prev&&p){
       ctx.beginPath();ctx.moveTo(...prev);ctx.lineTo(...p);
-      ctx.strokeStyle=i<=48?'#f7bc7566':'#ffce87e6';ctx.lineWidth=1.35;ctx.stroke();
+      const phase=(i+30-(reduced.matches?0:(ms*.007)%30))%30;
+      const intensity=1-phase/30;
+      ctx.strokeStyle='rgba(255,209,139,'+((i<=90?.32:.60)+.39*intensity**4)+')';
+      ctx.lineWidth=1.2+1.6*intensity**6;ctx.stroke();
     }
     prev=p;
   }
+  ctx.restore();
   hits=[];
   function label(p,name,color){
     if(!p)return;
@@ -435,14 +457,36 @@ function draw(ms){
     const top=b+(name==='HELSINKI'?19:-10);
     ctx.strokeText(name,left,top);ctx.fillText(name,left,top);
   }
-  ctx.fillStyle=group==='star'?'#d7eaffb0':'#e2edffdf';
-  const dim=group==='star'?1.5:3.1;
+  const dense=group==='star'&&$('density').checked&&zoom<1.6&&$('sat').length>300;
+  const key=dense?'Starlink density · low to high':chosen?.operator||'';
+  if($('mapKey').textContent!==key){
+    $('mapKey').textContent=key;$('mapKey').classList.toggle('dense',dense);
+    $('mapKey').style.color=dense?'#deedff':chosen?.color||'';
+  }
+  const dim=group==='star'?1.65:3.6;
   for(const s of fleet){
     if(!s.pos||!visible(s))continue;
     const p=project(s.pos.point,s.pos.alt);
-    if(!p)continue;
+    if(!p||p[0]<0||p[1]<0||p[0]>w||p[1]>h)continue;
     hits.push([...p,s]);
-    if(s!==chosen)ctx.fillRect(p[0]-dim/2,p[1]-dim/2,dim,dim);
+    if(!dense&&s!==chosen){
+      ctx.fillStyle=s.color;ctx.fillRect(p[0]-dim/2,p[1]-dim/2,dim,dim);
+    }
+  }
+  if(dense)heatmap(hits);
+  if(!dense&&$('labels').checked&&zoom>1.18){
+    const used=hits.filter(a=>a[2]===chosen);
+    const home=project(here);if(home)used.push(home);
+    ctx.save();ctx.font='11px monospace';ctx.lineWidth=3;ctx.strokeStyle='#030713';
+    for(const [a,b,s] of hits){
+      if(used.length>=Math.floor(zoom*5))break;
+      if(s===chosen||a>w-140||b<75||b>h-125||(a<275&&b<210))continue;
+      if(used.some(([u,v])=>Math.abs(a-u)<140&&Math.abs(b-v)<32))continue;
+      used.push([a,b]);ctx.fillStyle=s.color;
+      const name=s.name.split(' (')[0].slice(0,19);
+      ctx.strokeText(name,a+6,b+4);ctx.fillText(name,a+6,b+4);
+    }
+    ctx.restore();
   }
   if(chosen?.pos)label(project(chosen.pos.point,chosen.pos.alt),chosen.name,'#ffd392');
   label(project(here),'HELSINKI','#96fbd8');
