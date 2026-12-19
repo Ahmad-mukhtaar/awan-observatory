@@ -32,7 +32,7 @@ function polar(){
   }
   for(const [name,x,y] of [['Helsinki',...here],['Tromsø',18.96,69.65],['Reykjavík',-21.94,64.14]]){
     const [u,v]=proj([x,y]);a.fillStyle='white';a.beginPath();a.arc(u,v,5,0,7);a.fill();
-    a.font='22px system-ui';a.strokeStyle='#061322';a.lineWidth=4;a.strokeText(name,u+10,v+6);a.fillText(name,u+10,v+6);a.lineWidth=1;
+    a.font='22px system-ui';a.strokeStyle='#061322';a.lineWidth=4;const dy=name==='Reykjavík'?-15:6;a.strokeText(name,u+10,v+dy);a.fillText(name,u+10,v+dy);a.lineWidth=1;
   }
 }
 function layer(){
@@ -120,9 +120,46 @@ function state(s,t){
 }
 let group='ice',revision=0,passJob=0;
 const catalogs=new Map();
+async function starCatalog(){
+  // Persist the large public catalog across reloads without using localStorage quota.
+  let db,old;
+  try{
+    db=await caches.open('awan-ephemeris-v1');
+    const saved=await db.match('./star-catalog');
+    if(saved)old=await saved.json();
+  }catch{}
+  if(old?.data?.length&&Date.now()-old.time<10800000)return old.data;
+  async function save(data){
+    const entry={time:Date.now(),data};
+    catalogs.set('starlink',entry);
+    try{await db?.put('./star-catalog',new Response(JSON.stringify(entry)))}catch{}
+    return data;
+  }
+  try{
+    const data=await get('https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=JSON');
+    if(data?.some(x=>/^STARLINK/.test(x.OBJECT_NAME)&&Math.abs(Date.parse(x.EPOCH)-Date.now())<604800000))return save(data);
+  }catch{}
+  for(const mirror of ['astrion-tech/celestrak-mirror','caelo-works/tle-mirror']){
+    try{
+      const response=await fetch('https://raw.githubusercontent.com/'+mirror+'/main/tle/starlink.tle',{signal:AbortSignal.timeout(14000)});
+      if(!response.ok)continue;
+      const lines=(await response.text()).split(/\r?\n/),data=[];
+      for(let i=0;i<lines.length-2;i++){
+        const name=lines[i].replace(/^0 /,'').trim(),a=lines[i+1],b=lines[i+2];
+        if(!/^STARLINK-[A-Z0-9-]+$/.test(name)||!a.startsWith('1 ')||!b.startsWith('2 ')||a.slice(2,7)!==b.slice(2,7))continue;
+        const t=Date.UTC(2000+Number(a.slice(18,20)),0,1)+(Number(a.slice(20,32))-1)*86400000;
+        if(Math.abs(Date.now()-t)<604800000)data.push({OBJECT_NAME:name,EPOCH:new Date(t).toISOString(),a,b,mirror});
+        i+=2;
+      }
+      if(data.length)return save(data);
+    }catch{}
+  }
+  return old?.data||catalogs.get('starlink')?.data||[];
+}
 async function catalog(key){
   const cached=catalogs.get(key);
   if(cached&&Date.now()-cached.time<10800000)return cached.data;
+  if(key==='starlink')return starCatalog();
   let cache;
   try{cache=JSON.parse(localStorage.getItem('obs-'+key))}catch{}
   if(cache&&Date.now()-cache.time<10800000)return cache.data;
@@ -143,7 +180,7 @@ function rebuildOptions(){
   $('sat').replaceChildren(options);
   if(!options.length&&!$('sat').length)$('sat').add(new Option(busy?'Scanning passes…':'No satellites shown'));
   if(!chosen||!visible(chosen))select(fleet.find(visible),false);
-  else $('sat').value=chosen.name;
+  else {$('sat').value=chosen.name;tick()}
 }
 function showPasses(){
   const list=events.filter(e=>e.set>Date.now()&&e.rise<=Date.now()+Number($('hours').value)*3600000);
@@ -204,7 +241,7 @@ function select(s,move=true){
   chosen=s;track=[];
   if(!s){$('stats').textContent=$('position').textContent=$('epoch').textContent='';return}
   $('sat').value=s.name;
-  $('epoch').textContent=s.name+' · orbit epoch '+s.epoch+' UTC';
+  $('epoch').textContent=s.name+' · orbit epoch '+s.epoch+' UTC'+(s.mirror?' via '+s.mirror:'');
   tick();
   if(move&&s.pos)fly(s.pos.point);
 }
@@ -220,7 +257,7 @@ async function orbits(){
   worker?.terminate();events=[];near.clear();busy=false;muted.clear();fleet=[];chosen=null;track=[];hits=[];
   $('sat').replaceChildren(new Option('Loading orbits…'));
   $('passes').textContent='Loading catalog…';
-  $('scope').textContent=$('epoch').textContent=$('stats').textContent='';
+  $('position').textContent=$('scope').textContent=$('epoch').textContent=$('stats').textContent='';
   const data=await catalog(group==='star'?'starlink':'sar');
   if(id!==revision)return;
   for(const x of data){
@@ -228,7 +265,7 @@ async function orbits(){
     if(group==='star'?!/^STARLINK/i.test(name):(/^ICEYE/i.test(name)!==(group==='ice')))continue;
     if(Math.abs(Date.now()-Date.parse(x.EPOCH.replace(/Z?$/,'Z')))>604800000)continue;
     try{
-      const s={name,rec:satellite.json2satrec(x),epoch:x.EPOCH};
+      const s={name,rec:x.a?satellite.twoline2satrec(x.a,x.b):satellite.json2satrec(x),epoch:x.EPOCH.replace(/Z$/, ""),mirror:x.mirror};
       if(s.rec&&!s.rec.error)fleet.push(s);
     }catch{}
   }
@@ -238,6 +275,7 @@ async function orbits(){
   }
   lastCloud=-Infinity;passes();chosen=fleet.find(s=>s.name===previous)||fleet[0];
   rebuildOptions();select(local?undefined:chosen,false);
+  if(!local&&group==='star'&&chosen?.pos)fly(chosen.pos.point);
 }
 let lastCloud=-Infinity;
 const canvas=$('overlay'),ctx=canvas.getContext('2d');
@@ -281,7 +319,7 @@ function play(v){playing=v;$('play').setAttribute('aria-pressed',v);$('play').te
 function seek(value){offset=Math.max(-720,Math.min(720,value));$('seek').value=offset;tick()}
 $('home').onclick=()=>{follow(false);fly(here);targetZoom=1};
 $('follow').onclick=()=>{follow(!following);if(following&&chosen?.pos)fly(chosen.pos.point)};
-$('spin').onclick=()=>{follow(false);if(local)mode(false);rotation(!spin)};rotation(spin);
+$('spin').onclick=()=>{follow(false);if(local){mode(false);rotation(true)}else rotation(!spin)};rotation(spin);
 $('plus').onclick=()=>targetZoom=Math.min(3,targetZoom*1.25);
 $('minus').onclick=()=>targetZoom=Math.max(.65,targetZoom/1.25);
 $('seek').oninput=e=>{play(false);seek(+e.target.value)};
@@ -315,13 +353,30 @@ function vector([l,b]){
   const c=Math.cos(b*rad);return [c*Math.cos(l*rad),c*Math.sin(l*rad),Math.sin(b*rad)];
 }
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-let last=0,advance=0;
+let last=0,advance=0,paths=[],pathStamp=0,pathGroup='';
+function trails(){
+  if(!fleet.length)return [];
+  const key=group+':'+revision+':'+local+':'+chosen?.name+':'+muted.size+':'+near.size;
+  if(pathGroup===key&&Math.abs(pathStamp-simTime)<30000)return paths;
+  pathGroup=key;pathStamp=simTime;paths=[];
+  const stride=Math.max(1,Math.floor(fleet.length/10));
+  for(let i=0;i<fleet.length&&paths.length<8;i+=stride){
+    const s=fleet[i];if(!visible(s)||s===chosen||!s.pos)continue;
+    const points=[];
+    for(let j=-20;j<=20;j++){
+      const p=state(s,simTime+j*60000);
+      if(p)points.push(p);
+    }
+    paths.push(points);
+  }
+  return paths;
+}
 function draw(ms){
   requestAnimationFrame(draw);
   if(ms-last<15||document.hidden)return;
-  const dt=Math.min(ms-last,80);last=ms;
+  const elapsed=ms-last,dt=Math.min(elapsed,80);last=ms;
   if(playing){
-    advance+=dt;
+    advance+=Math.min(elapsed,1000);
     if(advance>=130){seek(offset+advance*59/60000);advance=0;if(offset>=720)play(false)}
   }
   const ease=1-Math.exp(-dt/310);
@@ -349,6 +404,17 @@ function draw(ms){
     if(dot(V,n)<0&&u*u+v*v<1)return;
     return [x+u*R,y-v*R];
   }
+  ctx.strokeStyle='#aed4ff45';ctx.lineWidth=.85;
+  for(const arc of trails()){
+    ctx.beginPath();let drawing=false;
+    for(const v of arc){
+      const p=project(v.point,v.alt);
+      if(!p){drawing=false;continue}
+      if(drawing)ctx.lineTo(...p);else ctx.moveTo(...p);
+      drawing=true;
+    }
+    ctx.stroke();
+  }
   let prev;
   for(let i=0;i<track.length;i++){
     const p=project(track[i].point,track[i].alt);
@@ -369,7 +435,7 @@ function draw(ms){
     const top=b+(name==='HELSINKI'?19:-10);
     ctx.strokeText(name,left,top);ctx.fillText(name,left,top);
   }
-  ctx.fillStyle=group==='star'?'#d7eaff99':'#e2edffdf';
+  ctx.fillStyle=group==='star'?'#d7eaffb0':'#e2edffdf';
   const dim=group==='star'?1.5:3.1;
   for(const s of fleet){
     if(!s.pos||!visible(s))continue;

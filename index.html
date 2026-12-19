@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Awan Observatory · Helsinki</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <header><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="21" ry="6" transform="rotate(-38 20 20)"/><circle cx="29" cy="10" r="3" fill="currentColor"/></svg><h1>Awan <span>Observatory</span></h1><time id="clock"></time><button id="info">Sources ↗</button></header>
 <div id="jump"><a href="#space">Orbit</a><a href="#station">Sky</a><a href="#upcoming">Passes</a><a href="#north">Aurora</a><a href="#telemetry">Space weather</a></div>
 <main>
@@ -20,7 +20,7 @@
 </aside>
 </main>
 <dialog><button id="close">Close ×</button><h2>Data sources</h2>
-<p><a href="https://celestrak.org/NORAD/elements/">CelesTrak</a> orbital elements and satellite.js SGP4 estimates. The amber arc follows the estimated orbit at altitude. The brighter half shows the next 48 minutes. Starlink background positions refresh every 15 simulated seconds. Select a pass to preview its peak. ICEYE and other SAR use the public SAR catalog. Passes cover the chosen group. Predictions are sampled every 20 seconds for SAR and 60 seconds for Starlink. Short grazing passes may be missed. Pass times mark the 10° crossing in Helsinki local time. A pass doesn't guarantee visibility.</p>
+<p><a href="https://celestrak.org/NORAD/elements/">CelesTrak</a> orbital elements and satellite.js SGP4 estimates. Starlink can use recent CelesTrak mirrors from astrion-tech or caelo-works if the main feed fails. Faint arcs show a sample of other trajectories. The amber arc follows the estimated orbit at altitude. The brighter half shows the next 48 minutes. Starlink background positions refresh every 15 simulated seconds. Select a pass to preview its peak. ICEYE and other SAR use the public SAR catalog. Passes cover the chosen group. Predictions are sampled every 20 seconds for SAR and 60 seconds for Starlink. Short grazing passes may be missed. Pass times mark the 10° crossing in Helsinki local time. A pass doesn't guarantee visibility.</p>
 <p id="epoch"></p>
 <p><a href="https://open-meteo.com/">Weather by Open-Meteo</a> · CC BY 4.0. Sun and Moon calculated using SunCalc. Earth, night sky and illustrative cloud textures via <a href="https://github.com/vasturiano/three-globe">three-globe</a>. Coastlines by Natural Earth via world-atlas. Cloud textures are illustrative. The weather panel uses local forecast data.</p>
 <p><a href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">NOAA SWPC</a> OVATION at the nearest grid point, planetary Kp and solar wind data. Clouds and daylight can obscure aurora. The globe follows simulated time. The aurora layer and side panels stay on current observations and forecasts. Times are local to Helsinki.</p>
@@ -29,4 +29,4 @@
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
-<script src="planet.js?v=3"></script><script src="app.js?v=3"></script></html>
+<script src="planet.js?v=4"></script><script src="app.js?v=4"></script></html>
