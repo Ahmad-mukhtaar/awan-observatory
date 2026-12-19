@@ -1,0 +1,22 @@
+*{box-sizing:border-box}body{margin:0;background:#05090f;color:#edf3f7;font:14px system-ui,sans-serif;--line:#22313e;--mint:#78f3cd;--dim:#9aacbd}
+header,.row,.data,header h1{display:flex;align-items:center;justify-content:space-between}
+header{height:74px;padding:0 3vw;border-bottom:1px solid var(--line);gap:12px}
+h1{font-size:21px;letter-spacing:-.8px;gap:6px;margin-right:auto}h1 span{font-weight:400}
+time,.row,.data,small,#stats,em{font:12px ui-monospace,monospace;color:var(--dim)}
+svg,a,small,#live,em{color:var(--mint)}small{text-transform:uppercase;letter-spacing:1.6px;font-size:11px}
+main{display:grid;grid-template-columns:1fr clamp(330px,28vw,440px);min-height:calc(100svh - 74px)}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;background:#090f17}
+article{padding:clamp(20px,3.2vh,38px) 26px;border-bottom:1px solid var(--line);flex:1}
+h2{font-size:29px;font-weight:500;letter-spacing:-1px;margin:12px 0}
+#weather,#passes,#sky,#forecast,#wind{margin-top:13px;line-height:1.8;color:var(--dim)}
+.data{margin:10px 0;gap:7px;flex-wrap:wrap}b{color:#eef6ff;font-weight:500}
+button,select,dialog{background:#0d1722;color:inherit;border:1px solid #30404e;border-radius:8px;padding:10px 13px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--mint)}#space{position:relative;min-height:690px;overflow:hidden}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+.top,.bottom,.tools{position:absolute}.top{top:4%;left:5%}select{display:block;font-size:20px;margin:10px 0;max-width:70vw}
+.tools{right:4%;top:40%;display:grid;gap:7px}.tools button{font-size:19px;width:42px}
+.bottom{bottom:4%;left:9%;width:82%}#live{padding:6px 12px}input{width:100%;margin:12px 0;accent-color:var(--mint);cursor:pointer}
+#passes button{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 0;text-align:left;font-size:13px}
+#passes button:hover b{color:var(--mint)}dialog{width:min(440px,93%);padding:24px;line-height:1.65;cursor:auto}dialog::backdrop{background:#000a}#close{float:right}
+@media(max-width:850px){main{display:block}#space{height:78svh;min-height:540px}aside{border:0}header{gap:6px;height:62px}h1{font-size:16px;gap:3px}header svg{width:28px}time{font-size:11px}header button{font-size:11px;padding:7px}.tools{top:28%;right:2%}.tools button{width:34px;padding:6px}article{padding:24px}.bottom{left:5%;width:90%}}
+@media(max-width:420px){h1{display:block}h1 span{display:block}select{font-size:16px}}
