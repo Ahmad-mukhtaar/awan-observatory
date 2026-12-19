@@ -25,13 +25,24 @@ async function conditions(){
     $('aurora').textContent=v+'%';
     $('forecast').textContent='Aurora probability near Helsinki · '+format(data['Forecast Time'])+' local';
   }).catch(()=>{$('aurora').textContent='Unavailable';$('forecast').textContent=''});
-  const metrics=[['Planetary Kp','products/noaa-planetary-k-index.json',1,''],['Solar wind','products/solar-wind/plasma-2-hour.json',2,' km/s'],['IMF Bz','products/solar-wind/mag-2-hour.json',3,' nT']];
-  $('wind').innerHTML=(await Promise.all(metrics.map(async ([name,url,i,unit])=>{
+  const metrics=[
+    ['Planetary Kp','json/planetary_k_index_1m.json',['estimated_kp','kp_index','kp'],''],
+    ['Solar wind','products/summary/solar-wind-speed.json',['WindSpeed','speed','wind_speed'],' km/s'],
+    ['IMF Bz','json/rtsw/rtsw_mag_1m.json',['bz_gsm','bz'],' nT']
+  ];
+  $('wind').innerHTML=(await Promise.all(metrics.map(async ([name,url,fields,unit])=>{
     try{
-      const data=await get(sw+url),last=data.slice(1).reverse().find(d=>d[i]!=null);
-      const time=Date.parse(last[0].replace(' ','T')+'Z');
-      if(!Number.isFinite(time)||Date.now()-time>(i===1?6:1)*3600000)throw Error();
-      return row(name+' · '+format(time),Number(last[i]).toFixed(1)+unit);
+      const data=await get(sw+url);
+      let stamp=0,value;
+      for(const d of Array.isArray(data)?data:[data]){
+        const raw=d.time_tag||d.TimeStamp||d.timestamp;
+        const time=Date.parse(raw.replace(' ','T').replace(/Z?$/,'Z'));
+        const v=fields.map(k=>d[k]).find(x=>x!=null&&Number.isFinite(+x)&&+x>-999);
+        if(v!==undefined&&time>stamp){stamp=time;value=Number(v)}
+      }
+      if(!stamp)throw Error();
+      const age=Date.now()-stamp;
+      return row(name+' · '+(age>3600000?format(stamp,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' stale':format(stamp)),value.toFixed(1)+unit);
     }catch{return row(name,'Unavailable')}
   }))).join('');
 }
@@ -45,19 +56,48 @@ function state(s,t){
   const g=satellite.gstime(date),q=satellite.eciToGeodetic(p.position,g);
   return {point:[q.longitude/rad,q.latitude/rad],alt:q.height,speed:Math.hypot(...Object.values(p.velocity)),el:satellite.ecfToLookAngles(observer,satellite.eciToEcf(p.position,g)).elevation/rad};
 }
-function passes(){
-  const start=Date.now(),list=[];
-  for(const s of fleet){
-    let peak=0,rise,inside=(state(s,start)?.el||0)>=10;
-    for(let t=start+30000;t<=start+86400000;t+=30000){
+let group='ice',revision=0,passJob=0;
+const catalogs=new Map();
+async function catalog(key){
+  const cached=catalogs.get(key);
+  if(cached&&Date.now()-cached.time<10800000)return cached.data;
+  let cache;
+  try{cache=JSON.parse(localStorage.getItem('obs-'+key))}catch{}
+  if(cache&&Date.now()-cache.time<10800000)return cache.data;
+  try{
+    const data=await get('https://celestrak.org/NORAD/elements/gp.php?GROUP='+key+'&FORMAT=JSON');
+    if(!Array.isArray(data)||!data.length)throw Error();
+    const entry={time:Date.now(),data};
+    catalogs.set(key,entry);
+    if(key!=='starlink')try{localStorage.setItem('obs-'+key,JSON.stringify(entry))}catch{}
+    return data;
+  }catch{return cache?.data||cached?.data||[]}
+}
+async function passes(){
+  const job=++passJob,start=Date.now(),list=[];
+  const targets=group==='star'?[chosen]:fleet;
+  $('scope').textContent=(group==='star'?chosen.name:group==='ice'?'ICEYE':'Other SAR')+' · Helsinki time';
+  $('passes').textContent='Calculating…';
+  const pending=new Map(targets.map(s=>[s,{inside:state(s,start)?.el>=10}]));
+  let slice=performance.now();
+  for(let t=start+30000;t<=start+86400000;t+=30000){
+    for(const [s,p] of pending){
       const el=state(s,t)?.el??-90;
       if(el>=10){
-        if(!inside){rise=t;peak=0}
-        peak=Math.max(peak,el);
-      }else if(inside&&rise){
-        list.push({s,rise,peak});break;
+        if(!p.inside){p.rise=t;p.peak=0}
+        p.peak=Math.max(p.peak||0,el);
+      }else if(p.inside&&p.rise){
+        list.push({s,rise:p.rise,peak:p.peak});
+        if(group!=='star')pending.delete(s);
+        p.rise=0;
       }
-      inside=el>=10;
+      p.inside=el>=10;
+    }
+    if(!pending.size||(list.length>=4&&![...pending.values()].some(p=>p.rise)))break;
+    if(performance.now()-slice>14){
+      await new Promise(resolve=>setTimeout(resolve,12));
+      if(job!==passJob)return;
+      slice=performance.now();
     }
   }
   $('passes').replaceChildren();
@@ -74,42 +114,53 @@ function select(s){
   chosen=s;$('sat').value=s.name;
   $('epoch').textContent=s.name+' · orbit epoch '+s.epoch+' UTC';
   tick();
+  if(group==='star')passes();
 }
-$('sat').onchange=()=>select(fleet.find(s=>s.name===$('sat').value));
+$('sat').onchange=()=>{
+  select(fleet.find(s=>s.name===$('sat').value));
+  if(chosen.pos){[lon,lat]=chosen.pos.point;rotation(false)}
+};
+const tabs=document.querySelectorAll('[data-group]');
+for(const button of tabs)button.onclick=()=>{
+  group=button.dataset.group;
+  tabs.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  orbits();
+};
 async function orbits(){
-  const results=await Promise.allSettled(['resource','stations','science'].map(async group=>{
-    const key='gp-'+group;
-    let cache;
-    try{cache=JSON.parse(localStorage.getItem(key))}catch{}
-    if(cache&&Date.now()-cache.time<10800000)return cache.data;
+  const id=++revision,previous=chosen?.name;
+  passJob++;fleet=[];chosen=null;track=[];hits=[];
+  $('sat').replaceChildren(new Option('Loading orbits…'));
+  $('passes').textContent='Loading catalog…';
+  $('scope').textContent=$('epoch').textContent=$('stats').textContent='';
+  const data=await catalog(group==='star'?'starlink':'sar');
+  if(id!==revision)return;
+  for(const x of data){
+    const name=x.OBJECT_NAME;
+    if(group==='star'?!/^STARLINK/i.test(name):(/^ICEYE/i.test(name)!==(group==='ice')))continue;
+    if(Math.abs(Date.now()-Date.parse(x.EPOCH.replace(/Z?$/,'Z')))>604800000)continue;
     try{
-      const data=(await get('https://celestrak.org/NORAD/elements/gp.php?GROUP='+group+'&FORMAT=JSON')).filter(x=>/^(SENTINEL-[12][ABC]|LANDSAT [89]|ISS \(ZARYA\)|HST|TERRA|AQUA|ICEYE-X\d+)$/.test(x.OBJECT_NAME));
-      try{localStorage.setItem(key,JSON.stringify({time:Date.now(),data}))}catch{}
-      return data;
-    }catch{ return cache?.data||[] }
-  }));
-  fleet=[];
-  for(const x of results.flatMap(r=>r.value||[])){
-    if(Math.abs(Date.now()-Date.parse(x.EPOCH+'Z'))>604800000||fleet.some(s=>s.name===x.OBJECT_NAME))continue;
-    if(x.OBJECT_NAME.startsWith('ICEYE')&&fleet.filter(s=>s.name.startsWith('ICEYE')).length>=4)continue;
-    try{
-      const s={name:x.OBJECT_NAME,rec:satellite.json2satrec(x),epoch:x.EPOCH};
-      if(state(s,Date.now()))fleet.push(s);
+      const s={name,rec:satellite.json2satrec(x),epoch:x.EPOCH};
+      if(s.rec&&!s.rec.error)fleet.push(s);
     }catch{}
   }
-  $('sat').replaceChildren(...fleet.map(s=>new Option(s.name)));
+  fleet.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+  const options=document.createDocumentFragment();
+  for(const s of fleet)options.append(new Option(s.name));
+  $('sat').replaceChildren(options);
   if(!fleet.length){
-    $('sat').add(new Option('Orbits unavailable'));$('passes').textContent='No recent orbital elements available';chosen=null;$('stats').textContent='';return;
+    $('sat').add(new Option('Orbits unavailable'));$('passes').textContent='No recent orbital elements available. Select a group to retry.';return;
   }
-  select(fleet.find(s=>s.name===chosen?.name)||fleet.find(s=>s.name.startsWith('SENTINEL'))||fleet[0]);
-  passes();
+  lastCloud=-Infinity;
+  select(fleet.find(s=>s.name===previous)||fleet[0]);
+  if(group!=='star')passes();
 }
+let lastCloud=-Infinity;
 
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 let w,h,r,land,stars=[],drag,sun=[0,0],track=[],hits=[];
 function size(){
   const ratio=Math.min(devicePixelRatio,2);
-  w=canvas.clientWidth;h=canvas.clientHeight;r=Math.min(w*.39,h*.337);
+  w=canvas.clientWidth;h=canvas.clientHeight;r=Math.min(w*.388,(h-280)*.49);
   canvas.width=w*ratio;canvas.height=h*ratio;ctx.scale(ratio,ratio);
   stars=Array.from({length:Math.round(w*h/900)},()=>[Math.random()*w,Math.random()*h,Math.random()**3*1.35+.3]);
 }
@@ -122,10 +173,13 @@ function tick(){
     const p=SunCalc.getPosition(new Date(t),0,0);
     sun=[Math.atan2(-Math.cos(p.altitude)*Math.sin(p.azimuth),Math.sin(p.altitude))/rad,Math.asin(-Math.cos(p.altitude)*Math.cos(p.azimuth))/rad];
   }
-  for(const s of fleet)s.pos=state(s,t);
-  if(!chosen?.pos)return;
+  if(group!=='star'||Math.abs(t-lastCloud)>=15000){
+    for(const s of fleet)s.pos=state(s,t);
+    lastCloud=t;
+  }else if(chosen)chosen.pos=state(chosen,t);
+  if(!chosen?.pos){track=[];if(chosen)$('stats').textContent='Position unavailable';return;}
   const p=chosen.pos;
-  $('stats').textContent=Math.round(p.alt)+' km altitude  ·  '+p.speed.toFixed(2)+' km/s';
+  $('stats').textContent=Math.round(p.alt)+' km altitude  ·  '+p.speed.toFixed(2)+' km/s · '+fleet.length+' objects';
   track=[];
   for(let i=-48;i<=48;i++) {
     const point=state(chosen,t+i*60000)?.point;
@@ -150,7 +204,7 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerup=e=>{
   if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){
-    const hit=hits.find(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<14);
+    const hit=hits.map(([x,y,s])=>[Math.hypot(x-e.offsetX,y-e.offsetY),0,s]).filter(a=>a[0]<14).sort((a,b)=>a[0]-b[0])[0];
     if(hit)select(hit[2]);
   }
   drag=null;
@@ -174,7 +228,7 @@ function draw(ms){
   if(ms-last<(drag?16:spin?60:250))return;
   if(spin)lon+=Math.min(ms-last,300)*.0016;
   last=ms;
-  const x=w/2,y=h*.505,R=r*zoom;
+  const x=w/2,y=h*.54,R=r*zoom;
   ctx.clearRect(0,0,w,h);
   for(const [a,b,k] of stars){ctx.fillStyle='rgba(190,220,255,'+k*.53+')';ctx.fillRect(a,b,k,k)}
   const projection=d3.geoOrthographic().translate([x,y]).scale(R).rotate([-lon,-lat]).precision(.65);
@@ -208,7 +262,16 @@ function draw(ms){
       ctx.strokeText(label,left,b-10);ctx.fillText(label,left,b-10);
     }
   }
-  for(const s of fleet)if(s.pos)marker(s.pos.point,s===chosen?'#ffc579':'#f2fcff',s===chosen?s.name:'',s);
+  for(const s of fleet){
+    if(!s.pos||s===chosen)continue;
+    if(group!=='star')marker(s.pos.point,'#f2fcff','',s);
+    else if(d3.geoDistance(s.pos.point,[lon,lat])<Math.PI/2){
+      const [a,b]=projection(s.pos.point);
+      ctx.fillStyle='#ceeaff99';ctx.fillRect(a-1,b-1,2,2);
+      hits.push([a,b,s]);
+    }
+  }
+  if(chosen?.pos)marker(chosen.pos.point,'#ffc579',chosen.name,chosen);
   marker(here,'#78f3cd','HELSINKI');
 }
 if(window.d3)requestAnimationFrame(draw);
