@@ -43,6 +43,9 @@ function refreshPanel(){
   const first=(preview&&events.includes(preview)&&preview.set>now?preview:null)||events.find(e=>e.set>now&&visible(fleet[e.i]));
   for(const [id,p] of [['next',match],['windowInfo',first]]){
     const box=$(id);
+    if(!fleet.length){
+      box.textContent=$('sat').value==='Orbits unavailable'?'No recent orbital elements available':'Loading orbital elements…';continue;
+    }
     if(!p){box.textContent=busy?'Computing Helsinki passes…':'No matching pass in the next '+$('hours').value+' h';continue}
     const current=p.rise<=now;
     box.innerHTML='<small>'+ (current?'Above Helsinki · ends in':'Helsinki · starts in')+'</small><strong>'+duration((current?p.set:p.rise)-now)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row('Peak elevation',p.peak.toFixed(1)+'° at '+fullTime(p.at));
@@ -79,6 +82,7 @@ function analytics(){
 }
 let radars=[];
 async function radarList(){
+  $('sarNote').textContent='Loading public radar missions…';$('locateRadar').disabled=true;
   const data=await catalog('sar');
   radars=[];
   for(const x of data){
@@ -88,7 +92,8 @@ async function radarList(){
   radars.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   for(const id of ['radar','compare'])$(id).replaceChildren(...radars.map(s=>new Option(s.name)));
   $('sarNote').textContent=radars.length?'Public SAR catalog · current orbital estimates':'SAR catalog unavailable';
-  if(!radars.length)return;
+  if(!radars.length){for(const id of ['radarData','comparison','geometry'])$(id).replaceChildren();return}
+  $('locateRadar').disabled=false;
   $('radar').value=radars.find(s=>s.name===chosen?.name)?.name||radars.find(s=>s.name.startsWith('ICEYE'))?.name||radars[0].name;
   $('compare').value=radars.find(s=>s.name.startsWith('SENTINEL')&&s.name!==$('radar').value)?.name||radars[0].name;
   radarInfo();
@@ -191,7 +196,7 @@ function setup(){
     mode(false);select(s);camera('Follow');view(0);
   };
   $('shellHeight').onchange=$('shellTilt').onchange=()=>{
-    gridKey='';pathGroup='';preview=null;
+    gridKey='';pathGroup='';preview=null;if(!fleet.length)return;
     showPasses();rebuildOptions();refreshPanel();
   };
   if(!planet.gpu){

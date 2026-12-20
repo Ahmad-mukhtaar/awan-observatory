@@ -143,7 +143,12 @@ async function starCatalog(){
   }
   return catalogs.get('starlink')?.data||[];
 }
-async function catalog(key){
+const requests=new Map();
+function catalog(key){
+  if(!requests.has(key))requests.set(key,fetchCatalog(key).finally(()=>requests.delete(key)));
+  return requests.get(key);
+}
+async function fetchCatalog(key){
   const cached=catalogs.get(key);
   if(cached&&Date.now()-cached.time<10800000)return cached.data;
   if(key==='starlink')return starCatalog();
@@ -169,7 +174,7 @@ function rebuildOptions(){
   $('shellCount').textContent=$('sat').length.toLocaleString()+' satellites shown';
   if(!$('sat').length)$('sat').add(new Option(busy?'Scanning passes…':'No satellites shown'));
   if(!chosen||!visible(chosen))select(fleet.find(visible),false);
-  else {$('sat').value=chosen.name;tick()}
+  else {$('sat').value=chosen.name;tick();inspector()}
 }
 function showPasses(){
   const list=events.filter(e=>inShell(fleet[e.i])&&e.set>Date.now()&&e.rise<=Date.now()+Number($('hours').value)*3600000);
@@ -245,9 +250,11 @@ for(const button of tabs)button.onclick=()=>{
 async function orbits(){
   const id=++revision,previous=chosen?.name;
   $('shells').hidden=group!=='star';
+  $('shellCount').textContent='Loading orbital elements…';$('legendOps').replaceChildren();
+  $('search').value='';$('results').hidden=true;
   worker?.terminate();events=[];near.clear();busy=false;muted.clear();fleet=[];chosen=null;track=[];hits=[];
-  preview=null;lastPass=null;$('plot').replaceChildren();refreshPanel();$('sat').replaceChildren(new Option('Loading orbits…'));
-  $('passes').textContent='Loading catalog…';
+  preview=null;lastPass=null;$('plot').replaceChildren();refreshPanel();$('next').textContent='Contacting the catalog…';$('sat').replaceChildren(new Option('Loading orbits…'));
+  $('passes').textContent='Loading catalog…';$('windowInfo').textContent='Loading orbital elements…';
   $('position').textContent=$('scope').textContent=$('epoch').textContent=$('stats').textContent='';
   const data=await catalog(group==='star'?'starlink':'sar');
   if(id!==revision)return;
@@ -267,7 +274,7 @@ async function orbits(){
   }
   fleet.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   if(!fleet.length){
-    $('counts').textContent='Live catalog unavailable. Choose the group again to retry.';
+    $('shellCount').textContent='Catalog unavailable';$('next').textContent='';$('counts').textContent='Live catalog unavailable. Choose the group again to retry.';
     $('sat').replaceChildren(new Option('Orbits unavailable'));$('passes').textContent='No recent orbital elements available. Select a group to retry.';return;
   }
   $('legendOps').replaceChildren();

@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Awan Observatory · Helsinki</title>
 <link rel="icon" href="https://ahmadawan.com/tughra.png?v=1">
-<link rel="stylesheet" href="style.css?v=6.1">
+<link rel="stylesheet" href="style.css?v=6.2">
 <header><h1><img src="https://ahmadawan.com/tughra.png?v=1" alt="">Awan <span>Observatory</span></h1>
 <nav id="views" aria-label="Observatory views"><button data-tab="0">Orbit</button><button data-tab="1">Observer</button><button data-tab="2">SAR Explorer</button><button data-tab="3">Aurora</button><button data-tab="4">Space weather</button><button data-tab="5">Analytics</button></nav>
 <time id="clock"></time><button id="info" title="Data sources" aria-label="Data sources">i</button></header>
@@ -41,7 +41,7 @@
 <details><summary>Local sky & weather</summary><div id="weather">Connecting…</div><div id="sky"></div></details>
 <h3>Passes above 10°</h3><div id="filters"><select id="hours" aria-label="Pass window"><option value="1">Next hour</option><option value="3">Next 3 hours</option><option selected value="6">Next 6 hours</option><option value="12">Next 12 hours</option></select><button id="checkAll">Restore</button><button id="clear">Hide</button></div><div id="scope"></div><p>Check a spacecraft to show it on the globe. Select a row to preview its peak.</p><div id="passes">Calculating…</div></article>
 
-<article data-panel="2" hidden><small>Radar missions</small><h2>SAR Explorer</h2><p id="sarNote"></p><select id="radar" aria-label="Radar satellite"></select><div id="radarData"></div><button id="locateRadar" class="action">Locate on globe →</button><h3>Imaging geometry</h3>
+<article data-panel="2" hidden><small>Radar missions</small><h2>SAR Explorer</h2><p id="sarNote">Loading public radar missions…</p><select id="radar" aria-label="Radar satellite"></select><div id="radarData"></div><button id="locateRadar" class="action">Locate on globe →</button><h3>Imaging geometry</h3>
 <label>Incidence angle <output id="angleOut"></output><input id="angle" aria-label="Incidence angle" type="range" min="15" max="60" value="35"></label><div id="geometry"></div><p>Illustrative spherical Earth geometry. An overpass does not establish an acquisition or pointing direction.</p>
 <h3>Compare with</h3><select id="compare" aria-label="Comparison satellite"></select><div id="comparison"></div></article>
 <article data-panel="3" hidden id="north"><button id="refresh">Refresh</button><small>Northern Europe</small><h2>Aurora</h2><strong id="aurora">Checking…</strong><div id="forecast"></div><canvas id="polar" width="640" height="360" aria-label="Northern Europe aurora forecast"></canvas><div id="legend">OVATION · 0% <i></i>100%</div><div id="updated"></div><h3>Viewing conditions</h3><div id="outlook"></div><div id="clouds"></div><p>OVATION models aurora overhead. Cloud, light pollution and daylight affect what you can see.</p></article>
@@ -58,4 +58,4 @@
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
-<script src="planet.js?v=6.1"></script><script src="scene.js?v=6.1"></script><script src="instruments.js?v=6.1"></script><script src="app.js?v=6.1"></script></html>
+<script src="planet.js?v=6.2"></script><script src="scene.js?v=6.2"></script><script src="instruments.js?v=6.2"></script><script src="app.js?v=6.2"></script></html>
