@@ -63,8 +63,8 @@ function skyPlot(e){
   const a=points[0],b=points.at(-1);
   $('plot').innerHTML='<svg viewBox="0 0 316 154" role="img" aria-label="Sky direction and elevation during pass"><g fill="none" stroke="#435265">'+[18,37,56].map(r=>'<circle cx="77" cy="76" r="'+r+'"/>').join('')+'<path d="M21 76H133M77 20V132M178 20V132H310M178 76H310M178 20H310"/></g><g text-anchor="middle"><text x="77" y="13">N</text><text x="77" y="147">S</text><text x="10" y="80">W</text><text x="144" y="80">E</text><text x="165" y="24">90°</text><text x="165" y="80">45°</text><text x="165" y="135">0°</text><text x="197" y="148">'+format(e.rise)+'</text><text x="292" y="148">'+format(e.set)+'</text></g><g fill="none" stroke="#88e8d0" stroke-width="2"><polyline points="'+points.map(p=>p.x+','+p.y).join(' ')+'"/><polyline points="'+points.map((p,i)=>(178+132*i/80)+','+(132-112*p.el/90)).join(' ')+'"/></g><circle cx="'+a.x+'" cy="'+a.y+'" r="4" fill="#ffcc84"/></svg>'+row('Sky path',dir(a)+' → '+dir(b))+row('Above 10°',duration(e.set-e.rise))+row('Start / end',fullTime(e.rise)+' / '+fullTime(e.set));
 }
-function bars(values){
-  const max=Math.max(1,...values.map(x=>x[1]));
+function bars(values,ceiling){
+  const max=ceiling||Math.max(1,...values.map(x=>x[1]));
   return values.map(([label,n])=>'<div class="bar"><span>'+safe(label)+'</span><i style="width:'+n/max*100+'%"></i><b>'+n+'</b></div>').join('');
 }
 function analytics(){
@@ -104,7 +104,7 @@ function radarInfo(){
   const angle=+$('angle').value,inc=angle*rad,look=Math.asin(6371*Math.sin(inc)/(6371+height)),arc=inc-look;
   $('angleOut').textContent=angle+'°';
   const x=52+105*Math.tan(look);
-  $('geometry').innerHTML='<svg viewBox="0 0 310 152" aria-label="Side-looking radar geometry"><path d="M52 14V120H300" stroke="#607887" stroke-dasharray="4 4" fill="none"/><path d="M52 14L'+x+' 120V14Z" fill="#8de6ca12" stroke="#89decb"/><circle cx="52" cy="14" r="5" fill="#ffcc88"/><text x="52" y="141">Nadir</text><text x="'+x+'" y="141">Target</text><text x="73" y="16">Radar</text></svg>'+row('Off-nadir angle',(look/rad).toFixed(1)+'°')+row('Ground distance',(6371*arc).toFixed(0)+' km')+row('Slant range',((6371+height)*Math.cos(look)-6371*Math.cos(inc)).toFixed(0)+' km');
+  $('geometry').innerHTML='<svg viewBox="0 0 310 152" aria-label="Side-looking radar geometry"><path d="M52 14V120H300" stroke="#607887" stroke-dasharray="4 4" fill="none"/><path d="M52 14L'+x+' 120H52Z" fill="#8de6ca12" stroke="#89decb"/><circle cx="52" cy="14" r="5" fill="#ffcc88"/><text x="52" y="141">Nadir</text><text x="'+x+'" y="141">Target</text><text x="75" y="14">Radar</text></svg>'+row('Off-nadir angle',(look/rad).toFixed(1)+'°')+row('Ground distance',(6371*arc).toFixed(0)+' km')+row('Slant range',((6371+height)*Math.cos(look)-6371*Math.cos(inc)).toFixed(0)+' km');
 }
 
 async function extendedSky(){
@@ -112,7 +112,7 @@ async function extendedSky(){
     const data=await get('https://api.open-meteo.com/v1/forecast?latitude=60.17&longitude=24.94&hourly=cloud_cover&forecast_days=2&timeformat=unixtime');
     const slots=data.hourly.time.map((t,i)=>[t*1000,data.hourly.cloud_cover[i]]).filter(([t])=>t>Date.now()).slice(0,12);
     const dark=slots.filter(([t])=>SunCalc.getPosition(new Date(t),here[1],here[0]).altitude/rad<-12).sort((a,b)=>a[1]-b[1]);
-    $('clouds').innerHTML='<h3>Cloud cover · %</h3>'+bars(slots.map(([t,c])=>[format(t),c]))+(dark.length?'<p>Clearest dark hour in this window · '+format(dark[0][0])+' at '+dark[0][1]+'% cloud. Aurora activity may change.</p>':'<p>No hours below −12° solar elevation in this window.</p>');
+    $('clouds').innerHTML='<h3>Cloud cover · %</h3>'+bars(slots.map(([t,c])=>[format(t),c]),100)+(dark.length&&dark[0][1]>=90?'<p>Heavy cloud is forecast throughout the dark hours in this window.</p>':dark.length?'<p>Clearest dark hour in this window · '+format(dark[0][0])+' at '+dark[0][1]+'% cloud. Aurora activity may change.</p>':'<p>No hours below −12° solar elevation in this window.</p>');
   }catch{$('clouds').textContent='Hourly clouds unavailable'}
 }
 async function forecastKp(){
@@ -179,6 +179,25 @@ function setup(){
     if(e.key==='Enter'&&e.target===$('search')&&!$('results').hidden)$('results').firstElementChild?.click();
   });
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#picker'))$('results').hidden=true;if(!e.target.closest('#layers'))$('layers').open=false});
+  $('locateRadar').onclick=async()=>{
+    const name=$('radar').value;
+    if(!name)return;
+    const target=name.startsWith('ICEYE')?'ice':'sar';
+    if(group!==target){
+      group=target;tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.group===target)));await orbits();
+    }
+    const s=fleet.find(s=>s.name===name);
+    if(!s){$('sarNote').textContent='No recent orbital data for this mission';return}
+    mode(false);select(s);camera('Follow');view(0);
+  };
+  $('shellHeight').onchange=$('shellTilt').onchange=()=>{
+    gridKey='';pathGroup='';preview=null;
+    showPasses();rebuildOptions();refreshPanel();
+  };
+  if(!planet.gpu){
+    for(const opt of $('camera').options)if(['Nadir','Chase'].includes(opt.value))opt.disabled=true;
+    $('surface').disabled=true;
+  }
   $('angle').oninput=radarInfo;$('radar').onchange=radarInfo;$('compare').onchange=radarInfo;
   $('wind').onpointermove=readChart;$('wind').onkeydown=readChart;
   extendedSky();forecastKp();setInterval(extendedSky,1800000);setInterval(forecastKp,3600000);

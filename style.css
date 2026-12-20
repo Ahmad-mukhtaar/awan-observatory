@@ -4,7 +4,7 @@ body{margin:0;color:#edf4fc;background:var(--bg);font:14px/1.5 -apple-system,Bli
 button,select,input[type=search],#layers,dialog{background:#101b28;border:1px solid var(--line);border-radius:8px;padding:8px 11px}button:hover,select:hover,summary:hover{color:white;background:#1a2b3b}button[aria-pressed=true]{color:var(--mint);background:#173533;border-color:#76dfc639}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 header,h1,nav,.row,.data,#filters,#modes,.pass,#legend{display:flex;align-items:center;gap:8px}
 header{height:74px;padding:0 2.4vw;border-bottom:1px solid var(--line);gap:18px;background:#09101a}
-h1{font-size:20px;letter-spacing:-.7px;gap:5px;white-space:nowrap}h1 img{width:44px;height:44px;object-fit:contain;filter:brightness(0) invert(1);margin-right:6px}h1 span{font-weight:400}
+h1{font-size:20px;letter-spacing:-.7px;gap:5px;white-space:nowrap}h1 img{width:42px;height:42px;object-fit:contain;margin-right:6px}h1 span{font-weight:400}
 #views{height:100%;margin:auto;gap:2px}#views button{height:100%;font-size:14px;font-weight:500;white-space:nowrap;color:var(--dim);background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:0 clamp(9px,1vw,22px)}
 #views button:hover,#views [aria-current=page]{color:var(--mint);border-color:var(--mint)}
 #clock{font:13px var(--mono);white-space:nowrap}#info{border-radius:50%;width:30px;height:30px;font:italic 600 16px Georgia;padding:0}
@@ -63,3 +63,17 @@ aside{border-left:0;border-top:1px solid var(--line);overflow:visible;scroll-mar
 }
 @media(max-width:520px){.bottom{width:95%}.bottom>.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto}.bottom #timeline{grid-row:1;grid-column:1/5;padding:2px 0 4px}.bottom select{max-width:none;padding:6px 4px}.bottom button{padding:6px 10px}#mapKey{bottom:92px;font-size:10px}#space{height:clamp(540px,70svh,680px)}#modes button{padding:5px 8px}#layers{font-size:12px}#views button{padding:0 8px}}
 @media(max-width:360px){h1{font-size:14px}#clock{font-size:10px}.top button{padding:7px}#info{width:20px;height:22px}}
+
+#shells{border-top:1px solid var(--line);font-size:12px}#shells select{max-width:118px}
+#counts,#scope,#age{overflow-wrap:anywhere}
+#results{max-height:300px;overflow:auto}
+#mapKey{max-width:75%}
+@media(max-width:540px){
+header{height:122px;padding-inline:12px}
+#views{height:72px;display:grid;grid-template-columns:repeat(3,1fr);gap:0;overflow:visible}
+#views button{font-size:12px;padding:0 2px;letter-spacing:.1px}
+aside{scroll-margin-top:122px}#space{height:clamp(525px,68svh,680px)}
+#layers[open]{max-height:84%}
+}
+@media(max-width:850px){.focus #space{height:100dvh}}
+@media(max-height:650px){.tools{gap:0}.tools button{padding:6px}.top,#layers{top:8px}.bottom{bottom:8px}}

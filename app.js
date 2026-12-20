@@ -156,17 +156,23 @@ async function catalog(key){
   }catch{return cached?.data||[]}
 }
 let worker,events=[],local=false,muted=new Set(),near=new Set(),limit=60,busy=false;
-const visible=s=>!muted.has(s.name)&&(!local||near.has(s));
+function inShell(s){
+  if(group!=='star')return true;
+  const h=$('shellHeight').value,i=$('shellTilt').value;
+  return (h===''||+h===s.hBand)&&(i===''||+i===s.iBand);
+}
+const visible=s=>inShell(s)&&!muted.has(s.name)&&(!local||near.has(s));
 function rebuildOptions(){
   const options=document.createDocumentFragment();
   for(const s of fleet)if(visible(s))options.append(new Option(s.name));
   $('sat').replaceChildren(options);
-  if(!options.length&&!$('sat').length)$('sat').add(new Option(busy?'Scanning passes…':'No satellites shown'));
+  $('shellCount').textContent=$('sat').length.toLocaleString()+' satellites shown';
+  if(!$('sat').length)$('sat').add(new Option(busy?'Scanning passes…':'No satellites shown'));
   if(!chosen||!visible(chosen))select(fleet.find(visible),false);
   else {$('sat').value=chosen.name;tick()}
 }
 function showPasses(){
-  const list=events.filter(e=>e.set>Date.now()&&e.rise<=Date.now()+Number($('hours').value)*3600000);
+  const list=events.filter(e=>inShell(fleet[e.i])&&e.set>Date.now()&&e.rise<=Date.now()+Number($('hours').value)*3600000);
   near=new Set(list.map(e=>fleet[e.i]));
   $('scope').textContent=(busy?'Scanning · ':'')+list.length+' passes · '+near.size+' satellites · Helsinki time';
   const box=$('passes'),scroll=box.scrollTop;
@@ -211,7 +217,7 @@ function passes(){
 function mode(value){
   local=value;
   $('local').setAttribute('aria-pressed',local);$('all').setAttribute('aria-pressed',!local);
-  if(!local)muted.clear();
+  if(!local){muted.clear();$('shellHeight').value=$('shellTilt').value='';gridKey='';pathGroup='';}
   if(fleet.length)rebuildOptions();
   showPasses();follow(false);fly(local?here:[lon,30]);targetZoom=local?1.26:1;
   camera(local?'Helsinki':'Free orbit');if(local)view(1);
@@ -238,6 +244,7 @@ for(const button of tabs)button.onclick=()=>{
 };
 async function orbits(){
   const id=++revision,previous=chosen?.name;
+  $('shells').hidden=group!=='star';
   worker?.terminate();events=[];near.clear();busy=false;muted.clear();fleet=[];chosen=null;track=[];hits=[];
   preview=null;lastPass=null;$('plot').replaceChildren();refreshPanel();$('sat').replaceChildren(new Option('Loading orbits…'));
   $('passes').textContent='Loading catalog…';
@@ -250,18 +257,24 @@ async function orbits(){
     if(Math.abs(Date.now()-Date.parse(x.EPOCH.replace(/Z?$/,'Z')))>604800000)continue;
     try{
       const s={name,rec:x.a?satellite.twoline2satrec(x.a,x.b):satellite.json2satrec(x),epoch:x.EPOCH.replace(/Z$/, ""),mirror:x.mirror};
-      if(s.rec&&!s.rec.error)fleet.push(Object.assign(s,identify(s)));
+      if(s.rec&&!s.rec.error){
+        const h=s.rec.a*6378.135-6378.135,i=s.rec.inclo/rad;
+        s.hBand=h<400?0:h<500?400:h<600?500:600;
+        s.iBand=i<50?0:i<60?50:i<80?60:80;
+        fleet.push(Object.assign(s,identify(s)));
+      }
     }catch{}
   }
   fleet.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   if(!fleet.length){
+    $('counts').textContent='Live catalog unavailable. Choose the group again to retry.';
     $('sat').replaceChildren(new Option('Orbits unavailable'));$('passes').textContent='No recent orbital elements available. Select a group to retry.';return;
   }
   $('legendOps').replaceChildren();
   for(const [name,color] of new Map(fleet.map(s=>[s.operator,s.color]))){
     const tag=document.createElement('span');tag.style.color=color;tag.textContent='● '+name;$('legendOps').append(tag);
   }
-  lastCloud=-Infinity;passes();chosen=fleet.find(s=>s.name===previous)||fleet[0];
+  lastCloud=-Infinity;passes();chosen=fleet.find(s=>s.name===previous&&visible(s))||fleet.find(visible);
   rebuildOptions();select(local?undefined:chosen,false);
   if(!local&&chosen?.pos&&(group==='star'||previous))fly(chosen.pos.point);
 }
@@ -285,9 +298,24 @@ function tick(){
     const p=SunCalc.getPosition(new Date(t),0,0);
     sun=[Math.atan2(-Math.cos(p.altitude)*Math.sin(p.azimuth),Math.sin(p.altitude))/rad,Math.asin(-Math.cos(p.altitude)*Math.cos(p.azimuth))/rad];
   }
-  if(group!=='star'||Math.abs(t-lastCloud)>=15000){
+  if(group!=='star'){
     for(const s of fleet)s.pos=state(s,t);
-    lastCloud=t;
+  }else{
+    const base=Math.floor(t/30000)*30000;
+    if(base!==lastCloud){
+      for(const s of fleet){
+        s.past=base===lastCloud+30000?s.future:state(s,base);
+        s.future=state(s,base+30000);
+      }
+      lastCloud=base;
+    }
+    const f=(t-base)/30000;
+    for(const s of fleet){
+      const a=s.past,b=s.future;
+      if(!a||!b){s.pos=a||b;continue}
+      const dl=(b.point[0]-a.point[0]+540)%360-180;
+      s.pos={point:[(a.point[0]+dl*f+540)%360-180,a.point[1]+(b.point[1]-a.point[1])*f],alt:a.alt+(b.alt-a.alt)*f,speed:a.speed,el:a.el+(b.el-a.el)*f};
+    }
   }
   if(chosen)chosen.pos=state(chosen,t);
   if(!chosen?.pos){track=[];if(chosen)$('stats').textContent='Position unavailable';return}
