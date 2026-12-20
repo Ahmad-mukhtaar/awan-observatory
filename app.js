@@ -72,6 +72,7 @@ async function weather(){
     const sun=localSunTimes(t),moon=SunCalc.getMoonIllumination(t);
     const phase=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'][Math.round(moon.phase*8)%8];
     const ft=d=>Number.isFinite(+d)?format(d):'—';
+    drawSolarCurve(sun);
     $('sky').innerHTML=row('Civil dawn / dusk',ft(sun.dawn)+' / '+ft(sun.dusk))+row('Sunrise / sunset',ft(sun.sunrise)+' / '+ft(sun.sunset))+row(phase,Math.round(moon.fraction*100)+'% lit');
   }
   try{
@@ -242,7 +243,7 @@ $('sat').onchange=()=>select(fleet.find(s=>s.name===$('sat').value));
 const tabs=document.querySelectorAll('[data-group]');
 for(const button of tabs)button.onclick=()=>{
   if(group===button.dataset.group&&fleet.length)return;
-  if(replayEnd!==null)resetClock();
+  if(preview||replayEnd!==null)resetClock();
   group=button.dataset.group;
   tabs.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
   orbits();
@@ -283,7 +284,7 @@ async function orbits(){
   }
   lastCloud=-Infinity;passes();chosen=fleet.find(s=>s.name===previous&&visible(s))||fleet.find(visible);
   rebuildOptions();select(local?undefined:chosen,false);
-  if(!local&&chosen?.pos&&(group==='star'||previous))fly(chosen.pos.point);
+  if(panel!==1&&!local&&chosen?.pos&&(group==='star'||previous))fly(chosen.pos.point);
 }
 let lastCloud=-Infinity;
 const canvas=$('overlay'),ctx=canvas.getContext('2d');
@@ -341,7 +342,7 @@ function fly(point){
   flight={start:performance.now(),from:[lon,lat],delta:[delta,point[1]-lat],duration:reduced.matches?1:650+length*5};
 }
 function play(v){playing=v;$('play').setAttribute('aria-pressed',v);$('play').textContent=v?'Ⅱ':'▶';$('play').setAttribute('aria-label',v?'Pause playback':'Play simulation')}
-function seek(value){replayEnd=null;setTime(Date.now()+Math.max(-720,Math.min(720,value))*60000)}
+function seek(value){preview=null;replayEnd=null;setTime(Date.now()+Math.max(-720,Math.min(720,value))*60000)}
 $('home').onclick=()=>camera('Helsinki');
 $('follow').onclick=()=>camera(following?'Free orbit':'Follow');
 $('spin').onclick=()=>{camera('Free orbit');rotation(!spin)};rotation(spin);
@@ -403,7 +404,7 @@ function draw(ms){
   requestAnimationFrame(draw);
   const camName=$('camera').value;
   if(ms-last<((drag||flight||playing)?15:spin||following?30:85)||document.hidden)return;
-  if(camName==='Tour'&&ms>tourAt&&fleet.length){
+  if(camName==='Tour'&&ms>tourAt&&fleet.length&&panel!==1){
     const choices=fleet.filter(s=>visible(s)&&s.pos);
     const pick=choices[(choices.indexOf(chosen)+1)%choices.length];
     if(pick)select(pick);

@@ -109,3 +109,24 @@ figcaption span{font-size:11px;font-weight:400;color:#adbed0}
 @media(max-width:720px){#solar{font-size:11px;bottom:77px;left:14px}#dayPhase{font-size:12px}#flightBar{top:65px;right:10px;padding:3px;border:0}#flightStatus{display:none}#returnLive{padding:6px 9px}#mapKey.dense{bottom:118px}}
 @media(max-width:520px){#solar{bottom:95px;line-height:1.5}#mapKey.dense{bottom:138px}#space{height:clamp(565px,72svh,770px)}.tools button{padding:9px}#modes button{min-height:32px}}
 @media(max-height:650px) and (min-width:851px){#solar{bottom:72px}#sunHours{display:none}}
+
+#space{overflow:clip}
+#sunLine{display:flex;justify-content:space-between;font-size:12px;padding:4px 0 8px;gap:6px}
+#seekLight{font-weight:550;color:#fff4d5}
+#dayBand{height:5px;border-radius:4px}
+#space:has(#scrub:not([hidden])) #mapKey{display:none}
+#space:has(#scrub:not([hidden])) .bottom{background:#09121ef5}
+@media(min-width:851px) and (max-width:1130px){#flightBar{top:78px;right:13px;font-size:11px}}
+@media(max-width:850px){#space:has(#scrub:not([hidden])) .tools{top:40%}#flightBar{right:12px;top:66px}#flightStatus{display:none}}
+@media(max-width:370px){#sunLine{font-size:10px}#flightBar{padding:1px}#returnLive{font-size:11px}}
+
+.mission{display:block;color:#aabed2;font-size:12px;margin:12px 0}.mission select{margin-top:5px;color:white}
+table{width:100%;border-collapse:collapse;table-layout:fixed;margin:16px 0 8px;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+th:first-child{text-align:left;color:#abbdce;width:32%;font-weight:400}
+thead th{font-weight:550;color:#a0b7cd}thead th:nth-child(2){color:var(--mint)}#radarData{color:var(--dim);font-size:11px}
+#angleOut{float:right;color:#ffd595}#angle{margin:18px 0 2px}
+#sunCurve{font-size:12px;color:var(--dim)}
+#localSky summary{font-weight:500;min-height:32px;padding:4px 0}
+#overlay{outline-offset:-3px}
+@media(max-width:850px){.pass input{width:21px;height:21px}.pass{min-height:50px}.pass button{padding:12px 0}}

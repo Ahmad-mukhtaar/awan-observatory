@@ -28,6 +28,7 @@ function setTime(t){
   if(was!==(t!==null))layer();
   $('simulation').hidden=$('flightBar').hidden=t==null;
   tick();
+  if(panel===1&&preview){const label=$('windowInfo').querySelector('strong');if(label&&targetTime!==null)label.textContent=fullTime(t);plotMarker(preview)}
 }
 function resetClock(){
   replayEnd=null;preview=null;play(false);setTime(null);refreshPanel();
@@ -84,10 +85,10 @@ function groundTrack(){
 }
 function refreshPass(now){
   const eligible=e=>e&&e.set>now&&visible(fleet[e.i])&&e.peak>=passFilter;
-  if(preview&&!eligible(preview)&&!targetTime)preview=null;
+  if(preview&&(!visible(fleet[preview.i])||preview.peak<passFilter||(!eligible(preview)&&targetTime===null)))preview=null;
   const first=(preview&&visible(fleet[preview.i])?preview:null)||passRows.find(eligible);
   if(panel!==1)return first;
-  if(first!==activePass){
+  if(first!==activePass||first&&chosen!==fleet[first.i]){
     activePass=first;
     $('passActions').hidden=!first;
     document.querySelectorAll('.pass[data-peak]').forEach(n=>n.classList.toggle('picked',!!first&&n.dataset.peak===passKey(first)));

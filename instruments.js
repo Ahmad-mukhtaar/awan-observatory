@@ -12,9 +12,10 @@ const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 const fullTime=t=>format(t,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const duration=ms=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 function view(index,scroll=true){
+  if(panel===1&&index!==1&&(preview||replayEnd!==null))resetClock();
   panel=index;
   if(index===1){activePass=null;camera('Helsinki')}
-  if(index!==1)preview=null;
+  if(index!==1){preview=null;activePass=null}
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',+b.dataset.tab===index?'page':'false'));
   document.querySelectorAll('article').forEach(a=>a.hidden=+a.dataset.panel!==index);
   document.querySelector('main').classList.remove('wide');
@@ -105,20 +106,32 @@ async function radarList(){
   $('compare').value=radars.find(s=>s.name.startsWith('SENTINEL')&&s.name!==$('radar').value)?.name||radars[0].name;
   radarInfo();
 }
-function radarInfo(){
-  let height;
-  for(const [id,out] of [['radar','radarData'],['compare','comparison']]){
-    const s=radars[$(id).selectedIndex];if(!s)return;
-    const h=state(s,Date.now()).alt;if(id==='radar')height=h;
-    const band=/^(ICEYE|TERRASAR|CAPELLA|UMBR[A]|STRIX|QPS|COSMO|CSG)/i.test(s.name)?'X':/^(SENTINEL-1|RADARSAT|RCM)/.test(s.name)?'C':/^ALOS/.test(s.name)?'L':/^BIOMASS/.test(s.name)?'P':'Unlisted';
-    $(out).innerHTML=row('Mission family',identify(s).operator)+row('Radar band',band)+row('Altitude',Math.round(h)+' km')+row('Inclination',(s.rec.inclo/rad).toFixed(2)+'°')+row('Orbit period',(2*Math.PI/s.rec.no).toFixed(1)+' min');
-  }
-  const angle=+$('angle').value,inc=angle*rad,look=Math.asin(6371*Math.sin(inc)/(6371+height)),arc=inc-look;
-  $('angleOut').textContent=angle+'°';
-  const x=52+105*Math.tan(look);
-  $('geometry').innerHTML='<svg viewBox="0 0 310 152" aria-label="Side-looking radar geometry"><path d="M52 14V120H300" stroke="#607887" stroke-dasharray="4 4" fill="none"/><path d="M52 14L'+x+' 120H52Z" fill="#8de6ca12" stroke="#89decb"/><circle cx="52" cy="14" r="5" fill="#ffcc88"/><text x="52" y="141">Nadir</text><text x="'+x+'" y="141">Target</text><text x="75" y="14">Radar</text></svg>'+row('Off-nadir angle',(look/rad).toFixed(1)+'°')+row('Ground distance',(6371*arc).toFixed(0)+' km')+row('Slant range',((6371+height)*Math.cos(look)-6371*Math.cos(inc)).toFixed(0)+' km');
+function geometryAt(height,angle){
+  const earth=6371,inc=angle*Math.PI/180;
+  const look=Math.asin(earth*Math.sin(inc)/(earth+height)),arc=inc-look;
+  return {look,arc,ground:earth*arc,slant:(earth+height)*Math.cos(look)-earth*Math.cos(inc)};
 }
-
+function radarInfo(){
+  const pair=[$('radar'),$('compare')].map(el=>radars[el.selectedIndex]);
+  if(!pair.every(Boolean))return;
+  const t=Date.now(),angle=+$('angle').value;
+  const records=pair.map(s=>{
+    const p=state(s,t);if(!p)return null;
+    const band=/^(ICEYE|TERRASAR|TANDEM|CAPELLA|UMBR[A]|STRIX|QPS|COSMO|CSG)/i.test(s.name)?'X':/^(SENTINEL-1|RADARSAT|RCM)/.test(s.name)?'C':/^(ALOS|SAOCOM)/.test(s.name)?'L':/^BIOMASS/.test(s.name)?'P':'—';
+    return {s,p,band,...geometryAt(p.alt,angle)};
+  });
+  if(!records.every(Boolean)){$('comparison').textContent='Position currently unavailable';$('geometry').replaceChildren();return}
+  const cols=(name,fn)=>'<tr><th scope="row">'+name+'</th>'+records.map(o=>'<td>'+safe(fn(o))+'</td>').join('')+'</tr>';
+  const head='<thead><tr><th>Spacecraft</th>'+pair.map(s=>'<th scope="col">'+safe(s.name.split(' (')[0])+'</th>').join('')+'</tr></thead>';
+  $('comparison').innerHTML='<table>'+head+'<tbody>'+cols('Radar band',o=>o.band)+cols('Altitude',o=>o.p.alt.toFixed(0)+' km')+cols('Inclination',o=>(o.s.rec.inclo/rad).toFixed(2)+'°')+cols('Period',o=>(2*Math.PI/o.s.rec.no).toFixed(1)+' min')+cols('Speed',o=>o.p.speed.toFixed(2)+' km/s')+'</tbody></table>';
+  $('radarData').textContent='Orbit estimates at '+fullTime(t)+' Helsinki time'+(pair[0]===pair[1]?' · Same satellite selected':'');
+  $('angleOut').textContent=angle+'°';
+  const {p,arc,look}=records[0],R=6371*106/p.alt,ox=47,oy=134;
+  const x=ox+R*Math.sin(arc),y=oy+R*(1-Math.cos(arc)),nx=x+90*Math.sin(arc),ny=y-90*Math.cos(arc);
+  const local=(b,r)=>[x+r*Math.sin(b),y-r*Math.cos(b)].join(' ');
+  const path='M'+local(-look,36)+' A36 36 0 0 1 '+local(arc,36);
+  $('geometry').innerHTML='<svg viewBox="0 0 312 190" role="img" aria-label="Incidence at the target is measured from the local surface normal"><path d="M47 28L'+x+' '+y+' L47 134Z" fill="#6ae5d310"/><path d="M47 28V134 M'+x+' '+y+'L'+nx+' '+ny+'" stroke="#8fa9c1" stroke-dasharray="4 4"/><path d="M0 '+(oy+R-Math.sqrt(R*R-ox*ox))+' A'+R+' '+R+' 0 0 1 312 '+(oy+R-Math.sqrt(R*R-265*265))+'V190H0Z" fill="#16304a" stroke="#487693"/><path d="M47 28L'+x+' '+y+'" stroke="#80eed4" stroke-width="2"/><path d="'+path+'" stroke="#ffd394" stroke-width="2" fill="none"/><circle cx="47" cy="28" r="4" fill="#8cecd8"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="#ffcc88"/><text x="42" y="16">'+safe(pair[0].name.split(' (')[0])+'</text><text x="12" y="154">Nadir</text><text x="'+(x-8)+'" y="'+(y+23)+'">Target</text><text x="'+(nx+4)+'" y="'+ny+'">Normal</text><text x="'+(x+10)+'" y="'+(y-29)+'">'+angle+'°</text></svg><table>'+head+'<tbody>'+cols('Off-nadir',o=>(o.look/rad).toFixed(1)+'°')+cols('Ground range',o=>o.ground.toFixed(0)+' km')+cols('Slant range',o=>o.slant.toFixed(0)+' km')+'</tbody></table>';
+}
 async function extendedSky(){
   try{
     const data=await get('https://api.open-meteo.com/v1/forecast?latitude=60.17&longitude=24.94&hourly=cloud_cover&forecast_days=2&timeformat=unixtime');
@@ -154,9 +167,16 @@ function readChart(e){
   const rect=graph.getBoundingClientRect();
   if(e.type==='keydown'&&!['ArrowRight','ArrowLeft'].includes(e.key))return;
   e.preventDefault();
-  const i=e.type==='keydown'?Number(graph.dataset.idx||0)+(e.key==='ArrowRight'?1:-1):Math.round(((e.clientX-rect.left)*320/rect.width-49)/262*(vals.length-1));
+  const target=vals[0][0]+((e.clientX-rect.left)*320/rect.width-49)/262*(vals.at(-1)[0]-vals[0][0]);
+  const i=e.type==='keydown'?Number(graph.dataset.idx||0)+(e.key==='ArrowRight'?1:-1):vals.reduce((best,p,j)=>Math.abs(p[0]-target)<Math.abs(vals[best][0]-target)?j:best,0);
   graph.dataset.idx=Math.min(vals.length-1,Math.max(0,i));
   const [t,v]=vals[graph.dataset.idx];
+  let hair=graph.querySelector('line');
+  if(!hair){
+    hair=document.createElementNS('http://www.w3.org/2000/svg','line');
+    hair.setAttribute('stroke','#ffcd79');hair.setAttribute('y1',12);hair.setAttribute('y2',80);graph.append(hair);
+  }
+  const x=49+262*(t-vals[0][0])/(vals.at(-1)[0]-vals[0][0]);hair.setAttribute('x1',x);hair.setAttribute('x2',x);
   graph.nextElementSibling.textContent=fullTime(t)+' · '+v.toFixed(2);
 }
 function camera(name){
