@@ -77,3 +77,35 @@ aside{scroll-margin-top:122px}#space{height:clamp(525px,68svh,680px)}
 }
 @media(max-width:850px){.focus #space{height:100dvh}}
 @media(max-height:650px){.tools{gap:0}.tools button{padding:6px}.top,#layers{top:8px}.bottom{bottom:8px}}
+
+
+#solar{position:absolute;left:25px;bottom:28px;z-index:1;pointer-events:none;color:#b9c9d9;font-size:12px;line-height:1.75;text-shadow:0 1px 5px #000}
+#dayPhase{color:#b4d7ff;font-size:15px;font-weight:550}
+#solar[data-day=yes] #dayPhase{color:#ffd69e}
+#sunHours{white-space:pre}
+#flightBar{position:absolute;top:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;z-index:2;background:#101b28ed;color:#ffd69e;padding:5px 5px 5px 14px;border:1px solid #ffdc9338;border-radius:10px;font-size:12px;white-space:nowrap}
+#mapKey:not(.dense){display:none}
+#mapKey.dense{bottom:111px}
+.focus #solar,.focus #flightBar{display:none}
+#trackMap{margin:18px 0 0;background:#07101b;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#trackMap canvas{width:100%;display:block}
+figcaption,.key,#passActions,#cut{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:7px}
+figcaption,.key{padding:10px 12px;color:#b8cddd}
+figcaption{font-size:13px;font-weight:550;color:#eef6ff}
+figcaption span{font-size:11px;font-weight:400;color:#adbed0}
+.key span:before{content:'';display:inline-block;width:14px;border-top:2px dashed #a0afc4;vertical-align:middle;margin-right:6px}
+.key span:nth-child(2):before{border-top:2px solid #ffcd82}
+.key span:last-child:before{border:3px solid #70ecd1;width:0;border-radius:50%}
+#passActions{margin:10px 0 16px;flex-wrap:wrap}
+#passActions button{padding:10px 7px;flex:1;white-space:nowrap;font-size:12px}
+#replay{background:#94e6d1;color:#041c1c;font-weight:600}
+#cut{margin-bottom:10px}#cut label{flex:1;color:#acbfd2}#cut select{margin-top:5px;color:white;padding:8px}
+.picked{background:#16322f;border-left:3px solid var(--mint);padding-inline:7px}.picked button b{color:var(--mint)}
+#tele{gap:12px;margin:18px 0}#next{margin-top:14px;padding-top:12px}
+#plot svg{margin-top:16px}
+#space:has(#scrub:not([hidden])) #solar{display:none}
+@media(max-width:1240px){#solar{bottom:89px;left:18px}#sunHours{display:none}#mapKey.dense{bottom:145px}}
+@media(max-width:1260px){#flightBar{top:80px;left:auto;right:18px;transform:none}#flightName{display:none}}
+@media(max-width:720px){#solar{font-size:11px;bottom:77px;left:14px}#dayPhase{font-size:12px}#flightBar{top:65px;right:10px;padding:3px;border:0}#flightStatus{display:none}#returnLive{padding:6px 9px}#mapKey.dense{bottom:118px}}
+@media(max-width:520px){#solar{bottom:95px;line-height:1.5}#mapKey.dense{bottom:138px}#space{height:clamp(565px,72svh,770px)}.tools button{padding:9px}#modes button{min-height:32px}}
+@media(max-height:650px) and (min-width:851px){#solar{bottom:72px}#sunHours{display:none}}

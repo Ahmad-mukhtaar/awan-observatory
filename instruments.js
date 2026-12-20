@@ -13,6 +13,8 @@ const fullTime=t=>format(t,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const duration=ms=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 function view(index,scroll=true){
   panel=index;
+  if(index===1){activePass=null;camera('Helsinki')}
+  if(index!==1)preview=null;
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',+b.dataset.tab===index?'page':'false'));
   document.querySelectorAll('article').forEach(a=>a.hidden=+a.dataset.panel!==index);
   document.querySelector('main').classList.remove('wide');
@@ -36,21 +38,26 @@ function inspector(){
   $('age').textContent='Orbit epoch '+hours.toFixed(1)+' h from display time'+(hours>48?' · Lower confidence':'')+(chosen.mirror?' · Mirror':'');
 }
 function refreshPanel(){
-  inspector();
   if(panel===5)analytics();
   const now=Date.now();
   const match=events.find(e=>e.set>now&&fleet[e.i]===chosen);
-  const first=(preview&&events.includes(preview)&&preview.set>now?preview:null)||events.find(e=>e.set>now&&visible(fleet[e.i]));
+  const first=refreshPass(now);
+  inspector();groundTrack();
   for(const [id,p] of [['next',match],['windowInfo',first]]){
     const box=$(id);
     if(!fleet.length){
       box.textContent=$('sat').value==='Orbits unavailable'?'No recent orbital elements available':'Loading orbital elements…';continue;
     }
     if(!p){box.textContent=busy?'Computing Helsinki passes…':'No matching pass in the next '+$('hours').value+' h';continue}
+    if(id==='windowInfo'&&preview===p&&targetTime!==null){
+      box.innerHTML='<small>Pass preview · Helsinki time</small><strong>'+fullTime(simTime)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row('Peak elevation',p.peak.toFixed(1)+'° at '+fullTime(p.at));
+      continue;
+    }
     const current=p.rise<=now;
     box.innerHTML='<small>'+ (current?'Above Helsinki · ends in':'Helsinki · starts in')+'</small><strong>'+duration((current?p.set:p.rise)-now)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row('Peak elevation',p.peak.toFixed(1)+'° at '+fullTime(p.at));
   }
   if(panel===1&&first!==lastPass){lastPass=first;skyPlot(first)}
+  if(panel===1)plotMarker(first);
 }
 function skyPlot(e){
   if(!e){$('plot').replaceChildren();return}
@@ -71,13 +78,13 @@ function bars(values,ceiling){
   return values.map(([label,n])=>'<div class="bar"><span>'+safe(label)+'</span><i style="width:'+n/max*100+'%"></i><b>'+n+'</b></div>').join('');
 }
 function analytics(){
-  const all=fleet.filter(s=>visible(s)&&s.pos),list=events.filter(e=>e.set>Date.now()&&visible(fleet[e.i]));
+  const all=fleet.filter(s=>visible(s)&&s.pos),list=passRows.filter(e=>e.set>Date.now()&&visible(fleet[e.i]));
   function histogram(values,step,unit){
     const buckets=new Map();
     for(const value of values){const key=Math.floor(value/step)*step;buckets.set(key,(buckets.get(key)||0)+1)}
     return bars([...buckets].sort((a,b)=>a[0]-b[0]).map(([a,b])=>[a+'–'+(a+step)+unit,b]));
   }
-  const starts=list.map(e=>e.rise).filter(t=>t>Date.now()),gaps=starts.slice(1).map((t,i)=>t-starts[i]);
+  const starts=list.map(e=>e.rise).filter(t=>t>Date.now()).sort((a,b)=>a-b),gaps=starts.slice(1).map((t,i)=>t-starts[i]);
   $('summary').innerHTML='<p>Visible selection · Helsinki · next '+$('hours').value+' hours</p><div class="numbers">'+metric('Spacecraft',all.length)+metric('Passes',list.length)+'</div>'+row('Mean gap between starts',gaps.length?duration(gaps.reduce((a,b)=>a+b)/gaps.length):'—')+'<h3>Passes starting per hour</h3>'+bars(Array.from({length:+$('hours').value},(_,i)=>{const a=Date.now()+i*3600000;return [format(a),starts.filter(t=>t>=a&&t<a+3600000).length]}))+'<h3>Peak elevation</h3>'+histogram(list.map(e=>e.peak),10,'°')+'<h3>Altitude</h3>'+histogram(all.map(s=>s.pos.alt),100,' km')+'<h3>Inclination</h3>'+histogram(all.map(s=>s.rec.inclo/rad),5,'°')+'<p>Pass gaps describe orbital opportunities. Imaging schedules and actual revisit intervals are unknown.</p>';
 }
 let radars=[];
@@ -163,7 +170,7 @@ function setup(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>view(+b.dataset.tab));
   for(const id of Object.keys(icons))if($(id))$(id).innerHTML=icon(id);
   rotation(spin);view(0,false);
-  $('observerLink').onclick=()=>view(1);
+  $('observerLink').onclick=()=>{preview=passRows.find(e=>e.set>Date.now()&&fleet[e.i]===chosen)||null;view(1)};
   $('timeline').onclick=()=>{$('scrub').hidden=!$('scrub').hidden;$('timeline').setAttribute('aria-expanded',!$('scrub').hidden)};
   $('focusMode').onclick=()=>{const v=document.querySelector('main').classList.toggle('focus');$('focusMode').setAttribute('aria-pressed',v);window.scrollTo(0,0)};
   $('collapse').onclick=()=>{$('collapse').setAttribute('aria-pressed',document.querySelector('main').classList.toggle('wide'))};
@@ -213,3 +220,4 @@ function setup(){
     }
   }},1000);
 }
+

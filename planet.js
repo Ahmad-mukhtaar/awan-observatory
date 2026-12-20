@@ -37,7 +37,7 @@ void main(){
     d=0.;z=max(.001,dot(-ray,n));
   }
   float mu=dot(n,S);
-  float light=smoothstep(-.19,.105,mu);
+  float light=smoothstep(-.105,.075,mu);
   vec3 rayleigh=vec3(.17,.48,1.);
   vec3 sunset=vec3(1.,.34,.10);
   float twilight=exp(-abs(mu+.03)*14.);
@@ -56,7 +56,7 @@ void main(){
   vec3 terrain=normalize(n+relief*(1.-water)*1.8*(bump.x*east-bump.y*north));
   float direct=max(0.,dot(terrain,S));
   float glint=pow(max(0.,dot(reflect(-S,n),V)),110.)*water*max(0.,mu);
-  vec2 cloudUV=vec2(fract(uv.x+cloudShift*(.65+.35*cos(n.z*5.))),uv.y);
+  vec2 cloudUV=vec2(fract(uv.x+cloudShift+.0035*sin(n.z*6.+cloudShift*6.2831853)),uv.y);
   vec4 clouds=texture2D(cloudMap,cloudUV);
   float c=clouds.a*clouds.r;
   vec4 shadow=texture2D(cloudMap,cloudUV+vec2(dot(S,east),-dot(S,north))*.0018);
@@ -147,7 +147,7 @@ void main(){
         if(k<0)continue;
         const z=Math.sqrt(k),X=E[0]*u+N[0]*v+V[0]*z,Y=E[1]*u+N[1]*v+V[1]*z,Z=N[2]*v+V[2]*z;
         const index=4*((1024+Math.atan2(Y,X)*1024/Math.PI&2047)+2048*Math.min(1023,Math.floor(512-Math.asin(Z)*1024/Math.PI)));
-        const l=X*sun[0]+Y*sun[1]+Z*sun[2],f=Math.min(1,Math.max(0,l*3+.46)),ptr=4*(i+m*j);
+        const l=X*sun[0]+Y*sun[1]+Z*sun[2],f=Math.min(1,Math.max(0,(l+.105)/.18)),ptr=4*(i+m*j);
         const ci=(index&~8191)+((index+4*Math.floor(shift*2048))&8191);
         const c=cloud?cloud[ci]*cloud[ci+3]/65025:0;
         for(let b=0;b<3;b++){

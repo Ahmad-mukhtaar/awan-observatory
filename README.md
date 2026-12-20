@@ -21,3 +21,10 @@ Earth day/night, Milky Way and Moon textures by [Solar System Scope](https://www
 Orbit includes search by NORAD number or spacecraft name, tracking cameras, natural, technical and night surfaces, and Starlink shell filters. Observer shows Helsinki passes, approximate sky positions and weather. SAR Explorer compares public mission families and uses spherical geometry with a user-selected incidence angle. Aurora combines the OVATION forecast with hourly clouds and darkness. Space weather shows recent measurements and the NOAA Kp outlook. Analytics summarizes the filtered population and future pass opportunities.
 
 Use `node test.cjs` to check script syntax, static UI references, storage restrictions and pass refinement against a synthetic track. The tests do not establish the accuracy of upstream orbit data.
+
+
+### Ground tracks and pass previews
+
+The inspector plots the sub-satellite ground track from 45 minutes before to 45 minutes after the displayed time. The orbital arc uses a common Earth rotation angle, while the map accounts for Earth's rotation at each sample. Observer can filter by peak elevation and replay a detected pass at 10×. Calendar creates a local iCalendar download only on request.
+
+Natural mode uses the displayed solar direction and a smooth transition at the horizon. Daylight labels use the conventional −0.833° sunrise threshold. Helsinki times follow Europe/Helsinki. Technical and Night are display modes, not observations. Clouds are illustrative.

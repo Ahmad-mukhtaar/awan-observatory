@@ -38,7 +38,7 @@ function polar(){
 function layer(){
   if(!oval)return;
   const blank=document.createElement('canvas');blank.width=360;blank.height=180;
-  planet.aurora($('layer').checked&&!offset?oval:blank);
+  planet.aurora($('layer').checked&&targetTime===null?oval:blank);
 }
 $('layer').onchange=layer;
 async function aurora(){
@@ -69,7 +69,7 @@ $('refresh').onclick=aurora;
 async function weather(){
   const t=new Date();
   if(window.SunCalc){
-    const sun=SunCalc.getTimes(t,here[1],here[0]),moon=SunCalc.getMoonIllumination(t);
+    const sun=localSunTimes(t),moon=SunCalc.getMoonIllumination(t);
     const phase=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'][Math.round(moon.phase*8)%8];
     const ft=d=>Number.isFinite(+d)?format(d):'—';
     $('sky').innerHTML=row('Civil dawn / dusk',ft(sun.dawn)+' / '+ft(sun.dusk))+row('Sunrise / sunset',ft(sun.sunrise)+' / '+ft(sun.sunset))+row(phase,Math.round(moon.fraction*100)+'% lit');
@@ -177,24 +177,21 @@ function rebuildOptions(){
   else {$('sat').value=chosen.name;tick();inspector()}
 }
 function showPasses(){
-  const list=events.filter(e=>inShell(fleet[e.i])&&e.set>Date.now()&&e.rise<=Date.now()+Number($('hours').value)*3600000);
+  const list=passRows=availablePasses(Date.now());
   near=new Set(list.map(e=>fleet[e.i]));
   $('scope').textContent=(busy?'Scanning · ':'')+list.length+' passes · '+near.size+' satellites · Helsinki time';
   const box=$('passes'),scroll=box.scrollTop;
   box.replaceChildren();
   for(const e of list.slice(0,limit)){
     const s=fleet[e.i],wrap=document.createElement('div'),cb=document.createElement('input'),btn=document.createElement('button'),name=document.createElement('b');
-    wrap.className='pass';cb.type='checkbox';cb.checked=!muted.has(s.name);cb.setAttribute('aria-label','Show '+s.name);
+    wrap.dataset.peak=passKey(e);wrap.className='pass'+(activePass===e?' picked':'');cb.type='checkbox';cb.checked=!muted.has(s.name);cb.setAttribute('aria-label','Show '+s.name);
     cb.onchange=()=>{
       if(cb.checked)muted.delete(s.name);else muted.add(s.name);
       rebuildOptions();showPasses();
     };
     name.textContent=s.name;btn.title='Preview peak at '+format(e.at)+' · ends '+format(e.set);
     btn.append(name,(e.rise<=Date.now()?'Now':format(e.rise))+' · '+Math.round(e.peak)+'°');
-    btn.onclick=()=>{
-      preview=e;camera('Helsinki');muted.delete(s.name);rebuildOptions();showPasses();play(false);
-      seek((e.at-Date.now())/60000);select(s,false);fly(here);refreshPanel();if(matchMedia('(max-width:850px)').matches)window.scrollTo(0,0);
-    };
+    btn.onclick=()=>choosePass(e);
     wrap.append(cb,btn);box.append(wrap);
   }
   if(list.length>limit){
@@ -212,7 +209,8 @@ function passes(){
     next.push(...data.rows);
     if(data.done){
       busy=false;events=next.sort((a,b)=>a.rise-b.rise);
-      showPasses();if(local)rebuildOptions();
+      preview=matchPass(preview,events)||(targetTime!==null?preview:null);
+      showPasses();if(local)rebuildOptions();refreshPanel();
       worker.terminate();
     }else $('scope').textContent='Scanning '+data.progress+' / '+fleet.length;
   };
@@ -232,6 +230,7 @@ $('checkAll').onclick=()=>{muted.clear();rebuildOptions();showPasses()};
 $('clear').onclick=()=>{for(const s of near)muted.add(s.name);rebuildOptions();showPasses()};
 $('hours').onchange=()=>{showPasses();passes()};
 function select(s,move=true){
+  if(move&&panel===1){preview=events.find(p=>fleet[p.i]===s&&p.set>Date.now())||null;if(!preview)view(0,false)}
   tooltip();chosen=s;track=[];pathGroup='';$('sat').style.setProperty('--operator',s?.color||'#526373');
   if(!s){inspector();$('stats').textContent=$('position').textContent=$('epoch').textContent='';return}
   $('sat').value=s.name;
@@ -243,6 +242,7 @@ $('sat').onchange=()=>select(fleet.find(s=>s.name===$('sat').value));
 const tabs=document.querySelectorAll('[data-group]');
 for(const button of tabs)button.onclick=()=>{
   if(group===button.dataset.group&&fleet.length)return;
+  if(replayEnd!==null)resetClock();
   group=button.dataset.group;
   tabs.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
   orbits();
@@ -253,7 +253,7 @@ async function orbits(){
   $('shellCount').textContent='Loading orbital elements…';$('legendOps').replaceChildren();
   $('search').value='';$('results').hidden=true;
   worker?.terminate();events=[];near.clear();busy=false;muted.clear();fleet=[];chosen=null;track=[];hits=[];
-  preview=null;lastPass=null;$('plot').replaceChildren();refreshPanel();$('next').textContent='Contacting the catalog…';$('sat').replaceChildren(new Option('Loading orbits…'));
+  passRows=[];preview=null;activePass=null;lastPass=null;$('plot').replaceChildren();refreshPanel();$('next').textContent='Contacting the catalog…';$('sat').replaceChildren(new Option('Loading orbits…'));
   $('passes').textContent='Loading catalog…';$('windowInfo').textContent='Loading orbital elements…';
   $('position').textContent=$('scope').textContent=$('epoch').textContent=$('stats').textContent='';
   const data=await catalog(group==='star'?'starlink':'sar');
@@ -298,12 +298,12 @@ function size(){
 }
 new ResizeObserver(size).observe(canvas);size();
 function tick(){
-  const now=new Date(),t=+now+offset*60000;simTime=t;
+  const now=new Date(),t=targetTime??+now;simTime=t;
   $('clock').textContent=format(now,{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' HEL';
-  $('date').textContent=format(t,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+(offset?'Simulation':'Live');
+  $('date').textContent=format(t,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+(targetTime===null?'Live':playing?'Playing':'Paused');
+  if(targetTime!==null){$('flightName').textContent=chosen?.name||'Orbit';$('flightStatus').textContent=fullTime(t)+' · '+(playing?'Playing':'Paused')}
   if(window.SunCalc){
-    const p=SunCalc.getPosition(new Date(t),0,0);
-    sun=[Math.atan2(-Math.cos(p.altitude)*Math.sin(p.azimuth),Math.sin(p.altitude))/rad,Math.asin(-Math.cos(p.altitude)*Math.cos(p.azimuth))/rad];
+    sun=solarPoint(t);solarReadout(t);
   }
   if(group!=='star'){
     for(const s of fleet)s.pos=state(s,t);
@@ -341,15 +341,15 @@ function fly(point){
   flight={start:performance.now(),from:[lon,lat],delta:[delta,point[1]-lat],duration:reduced.matches?1:650+length*5};
 }
 function play(v){playing=v;$('play').setAttribute('aria-pressed',v);$('play').textContent=v?'Ⅱ':'▶';$('play').setAttribute('aria-label',v?'Pause playback':'Play simulation')}
-function seek(value){const was=!!offset;offset=Math.max(-720,Math.min(720,value));$('seek').value=offset;if(was!==!!offset)layer();$('simulation').hidden=!offset;tick()}
+function seek(value){replayEnd=null;setTime(Date.now()+Math.max(-720,Math.min(720,value))*60000)}
 $('home').onclick=()=>camera('Helsinki');
 $('follow').onclick=()=>camera(following?'Free orbit':'Follow');
 $('spin').onclick=()=>{camera('Free orbit');rotation(!spin)};rotation(spin);
 $('plus').onclick=()=>targetZoom=Math.min(3,targetZoom*1.25);
 $('minus').onclick=()=>targetZoom=Math.max(.65,targetZoom/1.25);
 $('seek').oninput=e=>{play(false);seek(+e.target.value)};
-$('live').onclick=()=>{play(false);seek(0)};
-$('play').onclick=()=>{if(offset>=720)seek(0);play(!playing)};
+$('live').onclick=resetClock;
+$('play').onclick=()=>{if(offset>=720)resetClock();play(!playing);if(targetTime===null)setTime(Date.now());tick()};
 canvas.onpointerdown=e=>{
   tooltip();momentum=[0,0];flight=null;
   canvas.setPointerCapture(e.pointerId);
@@ -412,7 +412,12 @@ function draw(ms){
   const elapsed=ms-last,dt=Math.min(elapsed,80);last=ms;
   if(playing){
     advance+=Math.min(elapsed,1000);
-    if(advance>=130){seek(offset+advance*(parseInt($('speed').value)-1)/60000);advance=0;if(offset>=720)play(false)}
+    if(advance>=100){
+      const end=replayEnd??Date.now()+43200000;
+      const t=Math.min(end,(targetTime??Date.now())+advance*parseInt($('speed').value));
+      advance=0;if(t>=end){play(false);replayEnd=null}
+      setTime(t);
+    }
   }
   const ease=1-Math.exp(-dt/310);
   zoom+=(targetZoom-zoom)*ease;
@@ -437,7 +442,7 @@ function draw(ms){
   ctx.clearRect(0,0,w,h);
   $('universe').style.transform='translate('+(-Math.sin(lon*rad)*4)+'%,'+(lat*.045)+'%)';
   const cam=closeCamera();
-  if(!planet.render(x*ratio,y*ratio,R*ratio,[E,N,V],vector(sun),((simTime+ms%1000)/86400000*.038)%1,ms,cam)){
+  if(!planet.render(x*ratio,y*ratio,R*ratio,[E,N,V],vector(sun),(simTime/86400000*.038)%1,ms,cam)){
     ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fillStyle='#102842';ctx.fill();
     if(land){
       const proj=d3.geoOrthographic().translate([x,y]).scale(R).rotate([-lon,-lat]);
@@ -541,4 +546,4 @@ function draw(ms){
   label(project(here),'HELSINKI','#96fbd8');
 }
 requestAnimationFrame(draw);
-setup();
+setup();attachObserver();
