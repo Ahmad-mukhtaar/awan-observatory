@@ -17,8 +17,8 @@ function choosePass(e,run=false){
   rebuildOptions();select(s,false);showPasses();
   setTime(run?e.rise:e.at);
   if(run){$('speed').value='10×';replayEnd=e.set;play(true)}
-  refreshPanel();document.querySelector('aside').scrollTop=0;
-  if(matchMedia('(max-width:850px)').matches)window.scrollTo(0,0);
+  refreshPanel();$('content').scrollTop=0;
+  setSheet(false);
 }
 function setTime(t){
   const was=targetTime!==null;
@@ -44,6 +44,7 @@ function calendarEntry(name,p){
 }
 function attachObserver(){
   $('threshold').onchange=$('order').onchange=()=>{
+    if(preview)resetClock();
     passFilter=Number($('threshold').value);limit=60;preview=null;
     showPasses();if(local)rebuildOptions();refreshPanel();
   };
@@ -93,7 +94,7 @@ function refreshPass(now){
     $('passActions').hidden=!first;
     document.querySelectorAll('.pass[data-peak]').forEach(n=>n.classList.toggle('picked',!!first&&n.dataset.peak===passKey(first)));
     if(first&&chosen!==fleet[first.i]){
-      chosen=fleet[first.i];$('sat').value=chosen.name;
+      chosen=fleet[first.i];$('sat').textContent=chosen.name;
       $('sat').style.setProperty('--operator',chosen.color);
       $('epoch').textContent=chosen.name+' · orbit epoch '+chosen.epoch+' UTC';
       tick();

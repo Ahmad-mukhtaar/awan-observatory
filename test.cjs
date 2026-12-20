@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const js=['planet.js','scene.js','instruments.js','solar.js','observer.js','app.js'].map(x=>fs.readFileSync(x,'utf8')).join('\n');
+const js=['planet.js','scene.js','instruments.js','solar.js','observer.js','interface.js','app.js'].map(x=>fs.readFileSync(x,'utf8')).join('\n');
 new vm.Script(js);
 const html=fs.readFileSync('index.html','utf8');
 for(const [,id] of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(html.includes('id="'+id+'"'),id);
@@ -48,3 +48,23 @@ const rise=Date.UTC(2026,11,20,23,59);
 const event=checks.calendarEntry('ICEYE',{rise,set:rise+240000,at:rise+120000,i:0,peak:40});
 assert.ok(event.includes('DTSTART:20261220T235900Z\r\nDTEND:20261221T000300Z'));
 console.log('SAR geometry and calendar checks passed.');
+
+// Date line wrapping, supported radar families and clear vs missing data.
+for(const [file,fn] of [['scene.js','densityGrid'],['interface.js','wording'],['instruments.js','bandOf'],['instruments.js','directionOf']]){
+  vm.runInNewContext(fs.readFileSync(file,'utf8').match(new RegExp('function '+fn+'[\\s\\S]+?\\n\\}'))[0],checks);
+}
+const grid=checks.densityGrid([[180,0]]);
+assert.deepEqual(grid.raw,checks.densityGrid([[-180,0]]).raw);
+assert.ok(Math.abs(grid.raw.reduce((a,b)=>a+b,0)-1)<1e-6);
+assert.ok(grid.raw[32*128]>0&&grid.raw[32*128+127]>0);
+assert.deepEqual(['ICEYE-X3','SENTINEL-1A','ALOS-2','BIOMASS','STARLINK-1'].map(checks.bandOf),['X','C','L','P','—']);
+checks.state=(s,t)=>({point:[0,s*t]});
+assert.equal(checks.directionOf(1,0),'Ascending');
+assert.equal(checks.directionOf(-1,0),'Descending');
+assert.equal(checks.wording(-16,null)[0],'Cloud data missing');
+assert.equal(checks.wording(5,100)[0],'Daylight');
+assert.equal(checks.wording(-16,98)[0],'Heavy cloud');
+assert.equal(checks.wording(-16,0)[0],'Dark skies');
+const ids=[...html.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(new Set(ids).size,ids.length);
+console.log('Density, mission, sky conditions and HTML checks passed.');

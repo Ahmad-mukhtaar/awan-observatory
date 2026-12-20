@@ -44,27 +44,49 @@ function drawPlane(path,project3,planeRadius){
   }
   ctx.restore();
 }
-let cells=[],lastGrid=0,gridKey='';
-function heatmap(hits,project){
-  const key=revision+'-'+muted.size+'-'+local+'-'+near.size;
-  if(gridKey!==key||Math.abs(lastGrid-simTime)>=15000){
-    const counts=new Map();
-    for(const s of fleet){
-      if(!visible(s)||!s.pos)continue;
-      const [x,y]=s.pos.point,i=Math.floor((x+180)/5),j=Math.min(35,Math.floor((1+Math.sin(y*rad))*18));
-      const k=i+j*72;counts.set(k,(counts.get(k)||0)+1);
+// Smooth a periodic equal-area grid, then resample it for the Earth's latitude–longitude texture.
+let lastGrid=-Infinity,gridKey='';
+function densityGrid(points){
+  const cols=128,rows=64,raw=new Float32Array(cols*rows);
+  for(const [lon,lat] of points){
+    const u=(lon+180)/360*cols-.5,v=(1-Math.sin(lat*Math.PI/180))*rows*.5-.5;
+    const i=Math.floor(u),j=Math.floor(v),dx=u-i,dy=v-j;
+    for(let b=0;b<=1;b++)for(let a=0;a<=1;a++){
+      raw[Math.min(rows-1,Math.max(0,j+b))*cols+(i+a+cols)%cols]+=(a?dx:1-dx)*(b?dy:1-dy);
     }
-    const max=Math.max(1,...counts.values());
-    cells=Array.from(counts,([k,n])=>[k%72*5-180,Math.floor(k/72),Math.sqrt(n/max)]);
-    lastGrid=simTime;gridKey=key;
   }
-  for(const [x,j,f] of cells){
-    const bottom=Math.asin(j/18-1)/rad,top=Math.asin((j+1)/18-1)/rad;
-    const poly=[[x,bottom],[x+5,bottom],[x+5,top],[x,top]].map(p=>project(p));
-    if(poly.some(p=>!p))continue;
-    ctx.fillStyle='rgba('+Math.round(40+215*f*f)+','+Math.round(138+100*f)+','+Math.round(255-145*f)+','+(.06+.55*f)+')';
-    ctx.beginPath();for(const p of poly)ctx.lineTo(...p);ctx.closePath();ctx.fill();
+  const blurred=raw.slice(),kernel=[1,6,15,20,15,6,1];
+  for(const horizontal of [true,false]){
+    const src=horizontal?raw:blurred,dst=horizontal?blurred:raw;
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      let total=0;
+      for(let d=-3;d<=3;d++){
+        const k=horizontal?j*cols+(i+d+cols)%cols:Math.min(rows-1,Math.max(0,j+d))*cols+i;
+        total+=src[k]*kernel[d+3];
+      }
+      dst[j*cols+i]=total/64;
+    }
   }
+  return {raw,cols,rows};
+}
+function updateDensity(){
+  const key=revision+'-'+muted.size+'-'+local+'-'+near.size;
+  if(gridKey===key&&Math.abs(lastGrid-simTime)<15000)return;
+  gridKey=key;lastGrid=simTime;
+  const {raw,cols,rows}=densityGrid(visibleFleet.filter(s=>s.pos).map(s=>s.pos.point));
+  const max=Math.max(1,...raw);
+  const c=document.createElement('canvas');c.width=cols+2;c.height=rows*2;
+  const g=c.getContext('2d'),image=g.createImageData(c.width,c.height);
+  for(let y=0;y<c.height;y++){
+    const v=Math.max(0,Math.min(rows-1,(1-Math.cos((y+.5)*Math.PI/c.height))*rows*.5-.5));
+    const j=Math.floor(v);
+    for(let x=0;x<c.width;x++){
+      const i=(x+cols-1)%cols;
+      const f=((1-v+j)*raw[j*cols+i]+(v-j)*raw[Math.min(j+1,rows-1)*cols+i])/max;
+      image.data.set([42+199*f*f,125+111*f,249-126*f*f,Math.round(147*Math.pow(f,.87))],4*(y*c.width+x));
+    }
+  }
+  g.putImageData(image,0,0);planet.density(c);
 }
 function closeCamera(){
   if(!chosen?.pos||!planet.gpu||!['Nadir','Chase'].includes($('camera').value))return;

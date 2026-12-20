@@ -26,7 +26,7 @@ function solarReadout(t){
   const altitude=SunCalc.getPosition(new Date(t),here[1],here[0]).altitude/rad;
   const phase=solarPhase(altitude);
   $('seekLight').textContent=$('dayPhase').textContent=phase+' · '+altitude.toFixed(1)+'°';
-  $('dayTime').textContent='Helsinki · '+day+' · '+format(t)+(targetTime===null?'':' simulated');
+  $('dayTime').textContent=day+(targetTime===null?'':' · simulated');
   $('sunHours').textContent='Rise '+format(sunHours.sunrise)+'   Set '+format(sunHours.sunset);
   if(!$('scrub').hidden&&bandMinute!==Math.floor(Date.now()/60000)){
     bandMinute=Math.floor(Date.now()/60000);

@@ -18,10 +18,10 @@ function makePlanet(canvas){
     attach(gl.FRAGMENT_SHADER,`
 precision highp float;
 uniform vec3 E,N,V,S,eye,forwardDir,upDir,rightDir;
-uniform float styleId,closeView;
+uniform float styleId,closeView,densityMix;
 uniform vec2 center;
 uniform float radius,cloudShift,relief,waterMask;
-uniform sampler2D dayMap,nightMap,cloudMap,oval,normalMap,specMap;
+uniform sampler2D dayMap,nightMap,cloudMap,oval,normalMap,specMap,densityMap;
 void main(){
   vec2 q=(gl_FragCoord.xy-center)/radius;
   float d=length(q);
@@ -38,12 +38,12 @@ void main(){
   }
   float mu=dot(n,S);
   float light=smoothstep(-.105,.075,mu);
-  vec3 rayleigh=vec3(.17,.48,1.);
+  vec3 rayleigh=vec3(.24,.57,.99);
   vec3 sunset=vec3(1.,.34,.10);
   float twilight=exp(-abs(mu+.03)*14.);
   vec3 air=mix(rayleigh,sunset,.72*twilight);
   if(d>1.){
-    float a=exp(-88.*(d-1.))*(.12+.72*light+.22*twilight);
+    float a=(exp(-112.*(d-1.))*.65+exp(-44.*(d-1.))*.28)*(.08+.76*light+.23*twilight);
     gl_FragColor=vec4(air*a,a);return;
   }
   vec2 uv=vec2(atan(n.y,n.x)/6.2831853+.5,.5-asin(clamp(n.z,-1.,1.))/3.14159265);
@@ -60,15 +60,15 @@ void main(){
   vec4 clouds=texture2D(cloudMap,cloudUV);
   float c=clouds.a*clouds.r;
   vec4 shadow=texture2D(cloudMap,cloudUV+vec2(dot(S,east),-dot(S,north))*.0018);
-  vec3 lit=day*(.32+.92*sqrt(direct))*(1.-shadow.a*shadow.r*.22);
-  lit+=vec3(.88,.81,.69)*glint;
+  vec3 lit=day*(.31+.85*sqrt(direct))*(1.-shadow.a*shadow.r*.22);
+  lit+=vec3(.28,.26,.23)*glint*(1.-c);
   lit=mix(lit,vec3(.94,.97,1.)*(.46+.64*sqrt(max(mu,0.))),c*.88);
   vec3 dark=night*vec3(1.24,1.10,.96)*(1.-.6*c)+day*vec3(.036,.064,.11)+vec3(.004,.012,.033)+c*.045;
   vec3 color=mix(dark,lit,light);
   float optical=1.-exp(-.048/max(.025,z));
   color=mix(color,air,optical*(.15+.68*light));
   color+=sunset*twilight*(.085+.26*pow(1.-z,2.));
-  color+=air*pow(1.-z,4.)*(.15+.38*light);
+  color+=air*pow(1.-z,5.)*(.09+.31*light);
   if(styleId>.5&&styleId<1.5){
     vec2 g=abs(fract(uv*vec2(36.,18.)+.5)-.5);
     float grid=1.-smoothstep(.0,.015,min(g.x,g.y));
@@ -76,13 +76,17 @@ void main(){
   }else if(styleId>1.5)color=night*vec3(1.35,1.15,.85)+vec3(.006,.02,.048)+.4*air*pow(1.-z,4.);
   vec4 aur=texture2D(oval,uv);
   color=mix(color,aur.rgb,aur.a*.78);
+  if(densityMix>0.){
+    vec4 density=texture2D(densityMap,vec2((uv.x*128.+1.)/130.,uv.y));
+    color=mix(color,density.rgb,densityMix*density.a);
+  }
   gl_FragColor=vec4(color,1.);
 }`);
     gl.linkProgram(program);gl.useProgram(program);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
-    ['dayMap','nightMap','cloudMap','oval','normalMap','specMap'].forEach((name,i)=>{
+    ['dayMap','nightMap','cloudMap','oval','normalMap','specMap','densityMap'].forEach((name,i)=>{
       gl.activeTexture(gl.TEXTURE0+i);textures[i]=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,textures[i]);
       gl.uniform1i(uniform(name),i);
       for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
@@ -123,7 +127,7 @@ void main(){
   }
   const soft=document.createElement('canvas'),out=gl?null:canvas.getContext('2d');
   let previous=0;
-  function render(x,y,r,basis,sun,shift,ms,cam){
+  function render(x,y,r,basis,sun,shift,ms,cam,densityMix=0){
     if(!images[0])return false;
     const [E,N,V]=basis;
     if(gl){
@@ -134,6 +138,7 @@ void main(){
       gl.uniform1f(uniform('relief'),images[4]?1:0);
       gl.uniform1f(uniform('waterMask'),images[5]?1:0);
       gl.uniform1f(uniform('styleId'),document.getElementById('surface').selectedIndex);
+      gl.uniform1f(uniform('densityMix'),densityMix);
       gl.uniform1f(uniform('closeView'),cam?1:0);
       if(cam)for(const [k,v] of Object.entries(cam))gl.uniform3fv(uniform(k),v);
       gl.drawArrays(gl.TRIANGLES,0,3);
@@ -153,6 +158,7 @@ void main(){
         for(let b=0;b<3;b++){
           let value=(day[index+b]*(1-c*.74)+190*c)*(.53+.65*Math.sqrt(Math.max(0,l)))*f+((night?.[index+b]||0)+day[index+b]*.12+5+c*18)*(1-f)+(40+b*85)*(1-z)**4;
           if(oval)value+=(oval[index+b]-value)*oval[index+3]/330;
+          if(densityMix&&maps[6])value+=(maps[6][index+b]-value)*densityMix*maps[6][index+3]/255;
           buf[ptr+b]=value;
         }
         buf[ptr+3]=255;
@@ -161,5 +167,5 @@ void main(){
     }
     return true;
   }
-  return {gpu:!!gl,render,aurora:c=>upload(3,c)};
+  return {gpu:!!gl,render,aurora:c=>upload(3,c),density:c=>upload(6,c)};
 }

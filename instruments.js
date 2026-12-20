@@ -16,46 +16,56 @@ function view(index,scroll=true){
   panel=index;
   if(index===1){activePass=null;camera('Helsinki')}
   if(index!==1){preview=null;activePass=null}
-  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',+b.dataset.tab===index?'page':'false'));
+  const primary=index===5?0:index===4?3:index;
+  $('orbitNav').hidden=primary!==0;$('weatherNav').hidden=primary!==3;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',+b.dataset.tab===(b.closest('#views')?primary:index)?'page':'false'));
+  closePicker();
   document.querySelectorAll('article').forEach(a=>a.hidden=+a.dataset.panel!==index);
   document.querySelector('main').classList.remove('wide');
   $('collapse').setAttribute('aria-pressed',false);
-  const aside=document.querySelector('aside');aside.scrollTop=0;
-  if(scroll&&matchMedia('(max-width:850px)').matches)index?aside.scrollIntoView():window.scrollTo(0,0);
+  $('content').scrollTop=0;setSheet(scroll&&(index!==0||$('sheet').getAttribute('aria-expanded')==='true'));
   if(index===2)radarList();
   refreshPanel();
 }
 function inspector(){
+  $('observerLink').disabled=!fleet.length;
   if(!chosen?.pos){
+    $('fleetSize').textContent='';
     for(const id of ['tele','counts','detail','next','age'])$(id).replaceChildren();
     return;
   }
   const p=chosen.pos,rec=chosen.rec;
-  $('counts').textContent=chosen.operator+' · '+$('sat').length.toLocaleString()+' shown';
-  $('tele').innerHTML=metric('Altitude',p.alt.toFixed(0)+' km')+metric('Speed',p.speed.toFixed(2)+' km/s')+metric('Inclination',(rec.inclo/rad).toFixed(1)+'°')+metric('Orbit period',(2*Math.PI/rec.no).toFixed(1)+' min');
-  $('detail').innerHTML=row('NORAD ID',safe(rec.satnum))+row('Direction',(state(chosen,simTime+1000)?.point[1]>p.point[1])?'Ascending':'Descending');
+  const band=bandOf(chosen.name);
+  $('counts').textContent=[chosen.operator,band==='—'?'':band+'-band SAR','NORAD '+rec.satnum].filter(Boolean).join(' · ');
+  $('fleetSize').textContent=visibleFleet.length.toLocaleString()+(group==='star'?' selected':' satellites');
+  $('tele').innerHTML=metric('Altitude',p.alt.toFixed(0)+' km')+metric('Speed',p.speed.toFixed(2)+' km/s');
+  $('detail').innerHTML=row(term('Inclination'),(rec.inclo/rad).toFixed(1)+'°')+row('Orbit period',(2*Math.PI/rec.no).toFixed(1)+' min')+row(term('Direction'),directionOf(chosen,simTime));
   const hours=Math.abs(simTime-stampOf(chosen.epoch))/3600000;
   $('age').classList.toggle('warn',hours>48);
-  $('age').textContent='Orbit epoch '+hours.toFixed(1)+' h from display time'+(hours>48?' · Lower confidence':'')+(chosen.mirror?' · Mirror':'');
+  $('age').textContent='Orbit data · '+format(stampOf(chosen.epoch),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' HEL'+(hours>48?' · Lower confidence':'')+(chosen.mirror?' · Mirror':'');
 }
 function refreshPanel(){
   if(panel===5)analytics();
   const now=Date.now();
-  const match=events.find(e=>e.set>now&&fleet[e.i]===chosen);
+  const match=passRows.find(e=>e.set>now&&fleet[e.i]===chosen);
   const first=refreshPass(now);
-  inspector();groundTrack();
+  inspector();groundTrack();syncSheet(panel===1?first:match);
   for(const [id,p] of [['next',match],['windowInfo',first]]){
     const box=$(id);
     if(!fleet.length){
-      box.textContent=$('sat').value==='Orbits unavailable'?'No recent orbital elements available':'Loading orbital elements…';continue;
+      box.textContent=$('sat').textContent==='Orbits unavailable'?'No recent orbital elements available':'Loading orbital elements…';continue;
     }
-    if(!p){box.textContent=busy?'Computing Helsinki passes…':'No matching pass in the next '+$('hours').value+' h';continue}
+    if(!p){box.textContent=busy?'Computing Helsinki passes…':'No pass above '+passFilter+'° in the next '+$('hours').value+' h';continue}
     if(id==='windowInfo'&&preview===p&&targetTime!==null){
-      box.innerHTML='<small>Pass preview · Helsinki time</small><strong>'+fullTime(simTime)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row('Peak elevation',p.peak.toFixed(1)+'° at '+fullTime(p.at));
+      box.innerHTML='<small>Pass preview · Helsinki time</small><strong>'+fullTime(simTime)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row(term('Peak elevation'),p.peak.toFixed(1)+'° at '+fullTime(p.at));
       continue;
     }
     const current=p.rise<=now;
-    box.innerHTML='<small>'+ (current?'Above Helsinki · ends in':'Helsinki · starts in')+'</small><strong>'+duration((current?p.set:p.rise)-now)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row('Peak elevation',p.peak.toFixed(1)+'° at '+fullTime(p.at));
+    if(id==='next'){
+      box.innerHTML='<small>'+(current?'Over Helsinki · ends in':'Next Helsinki pass')+'</small><strong>'+duration((current?p.set:p.rise)-now)+'</strong><span>'+format(p.rise)+' – '+format(p.set)+' · Peak '+p.peak.toFixed(1)+'°</span>';
+      continue;
+    }
+    box.innerHTML='<small>'+ (current?'Above Helsinki · ends in':preview?'Selected pass · starts in':'Starts in')+'</small><strong>'+duration((current?p.set:p.rise)-now)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row(term('Peak elevation'),p.peak.toFixed(1)+'° at '+fullTime(p.at));
   }
   if(panel===1&&first!==lastPass){lastPass=first;skyPlot(first)}
   if(panel===1)plotMarker(first);
@@ -111,26 +121,53 @@ function geometryAt(height,angle){
   const look=Math.asin(earth*Math.sin(inc)/(earth+height)),arc=inc-look;
   return {look,arc,ground:earth*arc,slant:(earth+height)*Math.cos(look)-earth*Math.cos(inc)};
 }
+function bandOf(name){
+  return /^(ICEYE|TERRASAR|TANDEM|CAPELLA|UMBR[A]|STRIX|QPS|COSMO|CSG)/i.test(name)?'X':/^(SENTINEL-1|RADARSAT|RCM)/.test(name)?'C':/^(ALOS|SAOCOM)/.test(name)?'L':/^BIOMASS/.test(name)?'P':'—';
+}
+function directionOf(s,t){
+  const before=state(s,t-1000),after=state(s,t+1000);
+  if(!before||!after)return '—';
+  return after.point[1]>before.point[1]?'Ascending':'Descending';
+}
+const wavelengths={X:'≈3.1 cm',C:'≈5.6 cm',L:'≈24 cm',P:'≈70 cm'};
 function radarInfo(){
   const pair=[$('radar'),$('compare')].map(el=>radars[el.selectedIndex]);
   if(!pair.every(Boolean))return;
   const t=Date.now(),angle=+$('angle').value;
   const records=pair.map(s=>{
     const p=state(s,t);if(!p)return null;
-    const band=/^(ICEYE|TERRASAR|TANDEM|CAPELLA|UMBR[A]|STRIX|QPS|COSMO|CSG)/i.test(s.name)?'X':/^(SENTINEL-1|RADARSAT|RCM)/.test(s.name)?'C':/^(ALOS|SAOCOM)/.test(s.name)?'L':/^BIOMASS/.test(s.name)?'P':'—';
+    const band=bandOf(s.name);
     return {s,p,band,...geometryAt(p.alt,angle)};
   });
   if(!records.every(Boolean)){$('comparison').textContent='Position currently unavailable';$('geometry').replaceChildren();return}
-  const cols=(name,fn)=>'<tr><th scope="row">'+name+'</th>'+records.map(o=>'<td>'+safe(fn(o))+'</td>').join('')+'</tr>';
+  const cols=(name,fn)=>'<tr><th scope="row">'+term(name)+'</th>'+records.map(o=>'<td>'+safe(fn(o))+'</td>').join('')+'</tr>';
   const head='<thead><tr><th>Spacecraft</th>'+pair.map(s=>'<th scope="col">'+safe(s.name.split(' (')[0])+'</th>').join('')+'</tr></thead>';
-  $('comparison').innerHTML='<table>'+head+'<tbody>'+cols('Radar band',o=>o.band)+cols('Altitude',o=>o.p.alt.toFixed(0)+' km')+cols('Inclination',o=>(o.s.rec.inclo/rad).toFixed(2)+'°')+cols('Period',o=>(2*Math.PI/o.s.rec.no).toFixed(1)+' min')+cols('Speed',o=>o.p.speed.toFixed(2)+' km/s')+'</tbody></table>';
+  $('comparison').innerHTML='<table>'+head+'<tbody>'+cols('Radar band',o=>o.band)+cols('Wavelength',o=>wavelengths[o.band]||'—')+cols('Direction',o=>directionOf(o.s,t))+cols('Altitude',o=>o.p.alt.toFixed(0)+' km')+cols('Inclination',o=>(o.s.rec.inclo/rad).toFixed(2)+'°')+cols('Period',o=>(2*Math.PI/o.s.rec.no).toFixed(1)+' min')+cols('Speed',o=>o.p.speed.toFixed(2)+' km/s')+'</tbody></table>';
   $('radarData').textContent='Orbit estimates at '+fullTime(t)+' Helsinki time'+(pair[0]===pair[1]?' · Same satellite selected':'');
   $('angleOut').textContent=angle+'°';
-  const {p,arc,look}=records[0],R=6371*106/p.alt,ox=47,oy=134;
-  const x=ox+R*Math.sin(arc),y=oy+R*(1-Math.cos(arc)),nx=x+90*Math.sin(arc),ny=y-90*Math.cos(arc);
+  const {p,arc,look}=records[0];
+  const R=6371*105/p.alt,ox=55,oy=146;
+  const x=ox+R*Math.sin(arc),y=oy+R*(1-Math.cos(arc));
   const local=(b,r)=>[x+r*Math.sin(b),y-r*Math.cos(b)].join(' ');
-  const path='M'+local(-look,36)+' A36 36 0 0 1 '+local(arc,36);
-  $('geometry').innerHTML='<svg viewBox="0 0 312 190" role="img" aria-label="Incidence at the target is measured from the local surface normal"><path d="M47 28L'+x+' '+y+' L47 134Z" fill="#6ae5d310"/><path d="M47 28V134 M'+x+' '+y+'L'+nx+' '+ny+'" stroke="#8fa9c1" stroke-dasharray="4 4"/><path d="M0 '+(oy+R-Math.sqrt(R*R-ox*ox))+' A'+R+' '+R+' 0 0 1 312 '+(oy+R-Math.sqrt(R*R-265*265))+'V190H0Z" fill="#16304a" stroke="#487693"/><path d="M47 28L'+x+' '+y+'" stroke="#80eed4" stroke-width="2"/><path d="'+path+'" stroke="#ffd394" stroke-width="2" fill="none"/><circle cx="47" cy="28" r="4" fill="#8cecd8"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="#ffcc88"/><text x="42" y="16">'+safe(pair[0].name.split(' (')[0])+'</text><text x="12" y="154">Nadir</text><text x="'+(x-8)+'" y="'+(y+23)+'">Target</text><text x="'+(nx+4)+'" y="'+ny+'">Normal</text><text x="'+(x+10)+'" y="'+(y-29)+'">'+angle+'°</text></svg><table>'+head+'<tbody>'+cols('Off-nadir',o=>(o.look/rad).toFixed(1)+'°')+cols('Ground range',o=>o.ground.toFixed(0)+' km')+cols('Slant range',o=>o.slant.toFixed(0)+' km')+'</tbody></table>';
+  const path='M'+local(-look,32)+' A32 32 0 0 1 '+local(arc,32);
+  const surface=i=>oy+R-Math.sqrt(Math.max(0,R*R-(i-ox)**2));
+  const arcTo=(a,b)=>'M'+a+' '+surface(a)+' A'+R+' '+R+' 0 0 1 '+b+' '+surface(b);
+  const title=safe(pair[0].name.split(' (')[0]);
+  $('geometry').innerHTML=`<svg viewBox="0 0 320 219" role="img" aria-label="${title}. The angle between the radar line of sight and the local normal at the target is ${angle} degrees.">
+    <path d="${arcTo(0,320)} V219H0Z" fill="#13283b" stroke="#385572"/>
+    <path d="M55 41L${x} ${y} L55 146Z" fill="#6ae5d30c"/>
+    <path d="M55 41V146 M${x} ${y}L${local(arc,91)}" stroke="#8296ad" stroke-dasharray="4 4"/>
+    <path d="M55 41L${x} ${y}" stroke="#89e6d1" stroke-width="1.8"/>
+    <path d="${path}" fill="none" stroke="#ffca86" stroke-width="1.8"/>
+    <path d="${arcTo(ox,x)}" fill="none" stroke="#94bdff" stroke-width="2.6"/>
+    <g transform="translate(55 41) rotate(-17)" fill="#b3c9df"><path d="M-17 -3h10v6h-10zM7 -3h10v6H7z"/><rect x="-5" y="-5" width="10" height="10" rx="2" fill="#89e6d1"/></g>
+    <circle cx="55" cy="146" r="3" fill="#b3c9df"/><circle cx="${x}" cy="${y}" r="3.5" fill="#ffca86"/>
+    <text x="12" y="18">${title}</text><text x="17" y="163">Nadir</text>
+    <text x="${x+4}" y="${y+17}">Target</text><text x="${x+91*Math.sin(arc)+5}" y="${y-85}">Normal</text>
+    <text x="${x+9}" y="${y-30}" style="fill:#ffca86">${angle}°</text>
+    <path d="M14 198h20" stroke="#89e6d1" stroke-width="2"/><text x="42" y="202">Slant range</text>
+    <path d="M157 198h20" stroke="#94bdff" stroke-width="2"/><text x="185" y="202">Ground range</text>
+  </svg><table>`+head+'<tbody>'+cols('Off-nadir',o=>(o.look/rad).toFixed(1)+'°')+cols('Ground range',o=>o.ground.toFixed(0)+' km')+cols('Slant range',o=>o.slant.toFixed(0)+' km')+'</tbody></table>';
 }
 async function extendedSky(){
   try{
@@ -182,7 +219,7 @@ function readChart(e){
 function camera(name){
   $('camera').value=name;follow(['Follow','Chase','Nadir'].includes(name));
   if(following&&chosen?.pos)fly(chosen.pos.point);
-  if(name==='Helsinki'){fly(here);targetZoom=1.2}
+  if(name==='Helsinki'){fly(here);targetZoom=1.09}
   if(name==='Tour')tourAt=0;
   if(name!=='Free orbit')rotation(false);
 }
@@ -190,28 +227,13 @@ function setup(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>view(+b.dataset.tab));
   for(const id of Object.keys(icons))if($(id))$(id).innerHTML=icon(id);
   rotation(spin);view(0,false);
-  $('observerLink').onclick=()=>{preview=passRows.find(e=>e.set>Date.now()&&fleet[e.i]===chosen)||null;view(1)};
+  $('observerLink').onclick=()=>{if(targetTime!==null)resetClock();preview=passRows.find(e=>e.set>Date.now()&&fleet[e.i]===chosen)||null;view(1)};
   $('timeline').onclick=()=>{$('scrub').hidden=!$('scrub').hidden;$('timeline').setAttribute('aria-expanded',!$('scrub').hidden)};
-  $('focusMode').onclick=()=>{const v=document.querySelector('main').classList.toggle('focus');$('focusMode').setAttribute('aria-pressed',v);window.scrollTo(0,0)};
+  wireInterface();
   $('collapse').onclick=()=>{$('collapse').setAttribute('aria-pressed',document.querySelector('main').classList.toggle('wide'))};
   $('camera').onchange=()=>camera($('camera').value);
-  $('search').oninput=()=>{
-    const query=$('search').value.toUpperCase().trim(),box=$('results');box.hidden=!query;box.replaceChildren();
-    if(!query)return;
-    const matches=fleet.filter(s=>visible(s)&&(s.name.toUpperCase().includes(query)||String(s.rec.satnum).includes(query)));
-    for(const s of matches.slice(0,7)){
-      const btn=document.createElement('button');btn.textContent=s.name+' · '+s.rec.satnum;
-      btn.onclick=()=>{select(s);box.hidden=true;$('search').value='';if(matchMedia('(max-width:850px)').matches)window.scrollTo(0,0)};
-      box.append(btn);
-    }
-    if(!matches.length)box.textContent='No match in this selection';
-  };
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){$('results').hidden=true;$('layers').open=false;if(document.querySelector('main.focus'))$('focusMode').click()}
-    if(e.key==='Enter'&&e.target===$('search')&&!$('results').hidden)$('results').firstElementChild?.click();
-  });
-  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#picker'))$('results').hidden=true;if(!e.target.closest('#layers'))$('layers').open=false});
   $('locateRadar').onclick=async()=>{
+    if(targetTime!==null)resetClock();
     const name=$('radar').value;
     if(!name)return;
     const target=name.startsWith('ICEYE')?'ice':'sar';
@@ -223,7 +245,7 @@ function setup(){
     mode(false);select(s);camera('Follow');view(0);
   };
   $('shellHeight').onchange=$('shellTilt').onchange=()=>{
-    gridKey='';pathGroup='';preview=null;if(!fleet.length)return;
+    if(preview)resetClock();gridKey='';pathGroup='';preview=null;if(!fleet.length)return;
     showPasses();rebuildOptions();refreshPanel();
   };
   if(!planet.gpu){
@@ -234,10 +256,7 @@ function setup(){
   $('wind').onpointermove=readChart;$('wind').onkeydown=readChart;
   extendedSky();forecastKp();setInterval(extendedSky,1800000);setInterval(forecastKp,3600000);
   setInterval(()=>{if(!document.hidden){refreshPanel();
-    if(window.SunCalc){
-      const alt=SunCalc.getPosition(new Date(),here[1],here[0]).altitude/rad,lit=SunCalc.getMoonIllumination(new Date()).fraction;
-      $('outlook').innerHTML=row('Solar elevation',alt.toFixed(1)+'°')+row('Moon illuminated',Math.round(lit*100)+'%')+row('Cloud cover now',cloudCover==null?'—':cloudCover+'%');
-    }
   }},1000);
+  setInterval(()=>{if(!document.hidden){updateConditions();if(panel===2)radarInfo()}},15000);
 }
 
