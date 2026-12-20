@@ -10,13 +10,13 @@ function setSheet(expanded){
 function syncSheet(pass){
   const opened=$('sheet').getAttribute('aria-expanded')==='true';
   const names=['Satellite','Observer','SAR','Aurora','Space weather','Analytics'];
-  const name=panel<=1?chosen?.name||names[panel]:names[panel];
-  let info=panel===3?$('verdict').textContent:opened?'Show globe':'Open details';
-  if(panel<=1&&pass){
+  const name=opened?'Show globe':panel<=1?chosen?.name||names[panel]:names[panel];
+  let info=opened?names[panel]:panel===3?$('verdict').textContent:'Open details';
+  if(!opened&&panel<=1&&pass){
     const now=Date.now(),active=pass.rise<=now;
     info=targetTime!==null&&preview===pass?'Peak '+format(pass.at)+' · '+pass.peak.toFixed(0)+'°':
       (active?'Ends in ':'Pass in ')+duration((active?pass.set:pass.rise)-now);
-  }else if(panel<=1&&chosen?.pos)info=Math.round(chosen.pos.alt)+' km · '+chosen.pos.speed.toFixed(2)+' km/s';
+  }else if(!opened&&panel<=1&&chosen?.pos)info=Math.round(chosen.pos.alt)+' km · '+chosen.pos.speed.toFixed(2)+' km/s';
   if($('sheetName').textContent!==name)$('sheetName').textContent=name;
   if($('sheetInfo').textContent!==info)$('sheetInfo').textContent=info;
 }
@@ -48,6 +48,7 @@ function searchFleet(){
   if(!results.length)box.textContent=fleet.length?'No matches in this selection':$('sat').textContent;
 }
 function wireInterface(){
+  narrow.addEventListener('change',()=>{setSheet(false);document.querySelector('main').classList.remove('wide');$('collapse').setAttribute('aria-pressed','false')});
   $('search').onfocus=$('search').onclick=$('search').oninput=searchFleet;
   $('picker').onkeydown=e=>{
     const box=$('results'),input=$('search');
@@ -121,7 +122,7 @@ function updateConditions(){
   $('aurora').textContent=forecast?forecast.v+'%':'Unavailable';
   $('forecast').textContent=forecast?'Overhead forecast · '+format(forecast.t,{weekday:'short',hour:'2-digit',minute:'2-digit'}):'Overhead forecast';
   $('skyNow').innerHTML=row('Cloud cover'+(cloud==null?'':' · '+format(cloudTime)),cloud==null?'Unavailable':cloud+'%')+
-    row('Planetary Kp'+(kp==null?'':' · '+format(kpReading.stamp)),kp==null?'Unavailable':kp.toFixed(1)+' · '+(kp<4?'Quiet':kp<5?'Active':'Storm level'));
+    row('Planetary Kp'+(kp==null?'':' · '+format(kpReading.stamp)),kp==null?'Unavailable':kp.toFixed(1)+' · '+(kp<3?'Quiet':kp<4?'Unsettled':kp<5?'Active':'Storm level'));
 }
 
 const terms={

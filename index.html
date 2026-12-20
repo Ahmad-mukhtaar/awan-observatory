@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#09101a"><title>Awan Observatory · Helsinki</title>
 <link rel="icon" href="https://ahmadawan.com/tughra.png?v=1">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=8.1">
 <header><h1><img src="https://ahmadawan.com/tughra.png?v=1" alt="">Awan <span>Observatory</span></h1>
 <nav id="views" aria-label="Observatory views"><button data-tab="0">Orbit</button><button data-tab="1">Observer</button><button data-tab="2">SAR</button><button data-tab="3">Space weather</button></nav>
 <div id="clockBox" title="Helsinki local time"><span id="clockMode">Live</span><time id="clock"></time></div><button id="info" title="Data sources" aria-label="Data sources">i</button></header>
@@ -25,7 +25,7 @@
 <div id="shells" hidden><label>Mean altitude<select id="shellHeight"><option value="">All</option><option value="0">Below 400 km</option><option value="400">400–499 km</option><option value="500">500–599 km</option><option value="600">600 km and up</option></select></label><label>Inclination<select id="shellTilt"><option value="">All</option><option value="0">Below 50°</option><option value="50">50–59°</option><option value="60">60–79°</option><option value="80">80° and up</option></select></label><div id="shellCount"></div></div><div id="legendOps"></div></details><div id="flightBar" hidden><b id="flightName"></b><span id="flightStatus"></span><button id="returnLive">Return to live</button></div><div id="solar"><div id="dayTime"></div><b id="dayPhase"></b><div id="sunHours"></div></div><div id="mapKey"></div>
 <div class="tools"><button id="spin" aria-label="Toggle rotation"></button><button id="plus" title="Zoom in" aria-label="Zoom in"></button><button id="minus" title="Zoom out" aria-label="Zoom out"></button><button id="focusMode" title="Focus mode" aria-label="Focus mode"></button></div>
 <div class="bottom">
-<div class="row"><select id="camera" aria-label="Camera"><option>Free orbit</option><option>Follow</option><option>Chase</option><option>Nadir</option><option>Helsinki</option><option>Tour</option></select><button title="Open the time slider" id="timeline" aria-expanded="false"><span id="date"></span></button><div id="transport" class="row"><button id="play" aria-label="Play simulation">▶</button><select id="speed" aria-label="Playback speed"><option>10×</option><option selected>60×</option><option>300×</option><option>1000×</option></select><button id="live">Now</button></div></div>
+<div class="row"><select id="camera" aria-label="Camera"><option>Free orbit</option><option>Follow</option><option>Chase</option><option>Nadir</option><option>Helsinki</option><option>Tour</option></select><button title="Open the time slider" id="timeline" aria-expanded="false"><span id="date"></span></button><div id="transport" class="row"><button id="play" aria-label="Play simulation">▶</button><select id="speed" aria-label="Playback speed"><option>10×</option><option selected>60×</option><option>300×</option><option>1000×</option></select></div></div>
 <div id="scrub" hidden><div id="sunLine"><span>Helsinki solar elevation</span><b id="seekLight"></b></div><div id="dayBand" aria-hidden="true"></div><input id="seek" type="range" min="-720" max="720" step="0.1" value="0" aria-label="Orbit offset in minutes"><div class="row"><span>−12h</span><span>−6h</span><span>Now</span><span>+6h</span><span>+12h</span></div></div>
 
 </div></section>
@@ -65,4 +65,4 @@
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js"></script>
-<script src="planet.js?v=8"></script><script src="scene.js?v=8"></script><script src="instruments.js?v=8"></script><script src="solar.js?v=8"></script><script src="observer.js?v=8"></script><script src="interface.js?v=8"></script><script src="app.js?v=8"></script></html>
+<script src="planet.js?v=8.1"></script><script src="scene.js?v=8.1"></script><script src="instruments.js?v=8.1"></script><script src="solar.js?v=8.1"></script><script src="observer.js?v=8.1"></script><script src="interface.js?v=8.1"></script><script src="app.js?v=8.1"></script></html>

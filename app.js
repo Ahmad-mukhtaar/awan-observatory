@@ -222,7 +222,7 @@ function mode(value){
   if(!local){muted.clear();$('shellHeight').value=$('shellTilt').value='';gridKey='';pathGroup='';}
   if(fleet.length)rebuildOptions();
   showPasses();follow(false);fly(local?here:[lon,30]);targetZoom=local?1.09:1;
-  camera(local?'Helsinki':'Free orbit');if(local)view(1,false);
+  camera(local?'Helsinki':'Free orbit');if(local)view(1,false);else if(panel===1)view(0,false);
 }
 $('all').onclick=()=>mode(false);$('local').onclick=()=>mode(true);
 $('checkAll').onclick=()=>{muted.clear();rebuildOptions();showPasses();refreshPanel()};
@@ -348,7 +348,6 @@ $('spin').onclick=()=>{camera('Free orbit');rotation(!spin)};rotation(spin);
 $('plus').onclick=()=>targetZoom=Math.min(3,targetZoom*1.25);
 $('minus').onclick=()=>targetZoom=Math.max(.65,targetZoom/1.25);
 $('seek').oninput=e=>{play(false);seek(+e.target.value)};
-$('live').onclick=resetClock;
 $('play').onclick=()=>{if(offset>=720)resetClock();play(!playing);if(targetTime===null)setTime(Date.now());tick()};
 canvas.onpointerdown=e=>{
   tooltip();momentum=[0,0];flight=null;
@@ -403,7 +402,6 @@ function draw(ms){
   requestAnimationFrame(draw);
   const camName=$('camera').value;
   if(ms-last<((drag||flight||playing)?15:spin||following?30:85)||document.hidden)return;
-  if(!w||!h)return;
   if(camName==='Tour'&&ms>tourAt&&fleet.length&&panel!==1){
     const choices=fleet.filter(s=>visible(s)&&s.pos);
     const pick=choices[(choices.indexOf(chosen)+1)%choices.length];
@@ -420,6 +418,7 @@ function draw(ms){
       setTime(t);
     }
   }
+  if(!w||!h)return;
   const ease=1-Math.exp(-dt/310);
   zoom+=(targetZoom-zoom)*ease;
   if(!drag){
@@ -489,14 +488,25 @@ function draw(ms){
   }
   ctx.restore();
   hits=[];
+  const locationBoxes=[];
+  const selectedPoint=chosen?.pos&&project(chosen.pos.point,chosen.pos.alt);
+  const cityPoint=project(here);
   function label(p,name,color){
     if(!p)return;
     const [a,b]=p;
     ctx.fillStyle=color;ctx.beginPath();ctx.arc(a,b,3.8,0,Math.PI*2);ctx.fill();
     ctx.beginPath();ctx.arc(a,b,8,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
     ctx.font='600 11px monospace';ctx.lineWidth=3;ctx.strokeStyle='#030713';
-    const left=Math.max(6,Math.min(a+13,w-ctx.measureText(name).width-8));
-    const top=b+(name==='HELSINKI'?19:-10);
+    const width=ctx.measureText(name).width;
+    const preferred=name==='HELSINKI'?19:-10;
+    const places=[[a+14,b+preferred],[a-width-14,b+preferred],[a+14,b+9-preferred],[a-width-14,b+9-preferred],[a-width/2,b-21],[a-width/2,b+30]];
+    const [left,top]=places.find(([u,v])=>{
+      if(u<5||u+width>w-5||v<14||v>h-4)return false;
+      if(u+width>w-62&&Math.abs(v-h/2)<101)return false;
+      if(locationBoxes.some(([l,t,r])=>v>t-16&&v<t+16&&u<r+6&&u+width>l-6))return false;
+      return ![selectedPoint,cityPoint].some(q=>q&&q[0]>u-11&&q[0]<u+width+11&&q[1]>v-21&&q[1]<v+13);
+    })||[Math.max(5,Math.min(a+14,w-width-5)),b+preferred];
+    locationBoxes.push([left,top,left+width]);
     ctx.strokeText(name,left,top);ctx.fillText(name,left,top);
   }
   const dense=densityMix>.45;
@@ -557,8 +567,8 @@ function draw(ms){
     }
     ctx.restore();
   }
-  if(chosen?.pos)label(project(chosen.pos.point,chosen.pos.alt),chosen.name,'#ffd392');
-  label(project(here),'HELSINKI','#96fbd8');
+  if(selectedPoint)label(selectedPoint,chosen.name.split(' (')[0],'#ffd392');
+  label(cityPoint,'HELSINKI','#96fbd8');
 }
 requestAnimationFrame(draw);
 setup();attachObserver();

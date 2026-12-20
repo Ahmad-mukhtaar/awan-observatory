@@ -77,12 +77,16 @@ function updateDensity(){
   const max=Math.max(1,...raw);
   const c=document.createElement('canvas');c.width=cols+2;c.height=rows*2;
   const g=c.getContext('2d'),image=g.createImageData(c.width,c.height);
+  // A single value at each pole avoids radial streaks where meridians meet.
+  const poles=[0,rows-1].map(j=>raw.slice(j*cols,(j+1)*cols).reduce((a,b)=>a+b)/cols);
   for(let y=0;y<c.height;y++){
     const v=Math.max(0,Math.min(rows-1,(1-Math.cos((y+.5)*Math.PI/c.height))*rows*.5-.5));
     const j=Math.floor(v);
     for(let x=0;x<c.width;x++){
       const i=(x+cols-1)%cols;
-      const f=((1-v+j)*raw[j*cols+i]+(v-j)*raw[Math.min(j+1,rows-1)*cols+i])/max;
+      const sample=(1-v+j)*raw[j*cols+i]+(v-j)*raw[Math.min(j+1,rows-1)*cols+i];
+      const blend=Math.min(1,Math.min(y,c.height-1-y)/10);
+      const f=(blend*sample+(1-blend)*poles[y<c.height/2?0:1])/max;
       image.data.set([42+199*f*f,125+111*f,249-126*f*f,Math.round(147*Math.pow(f,.87))],4*(y*c.width+x));
     }
   }

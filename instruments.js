@@ -23,7 +23,7 @@ function view(index,scroll=true){
   document.querySelectorAll('article').forEach(a=>a.hidden=+a.dataset.panel!==index);
   document.querySelector('main').classList.remove('wide');
   $('collapse').setAttribute('aria-pressed',false);
-  $('content').scrollTop=0;setSheet(scroll&&(index!==0||$('sheet').getAttribute('aria-expanded')==='true'));
+  $('content').scrollTop=0;setSheet(narrow.matches&&scroll);
   if(index===2)radarList();
   refreshPanel();
 }
@@ -55,7 +55,7 @@ function refreshPanel(){
     if(!fleet.length){
       box.textContent=$('sat').textContent==='Orbits unavailable'?'No recent orbital elements available':'Loading orbital elements…';continue;
     }
-    if(!p){box.textContent=busy?'Computing Helsinki passes…':'No pass above '+passFilter+'° in the next '+$('hours').value+' h';continue}
+    if(!p){box.textContent=busy?'Computing Helsinki passes…':!visibleFleet.length?'No satellites selected':'No pass above '+passFilter+'° in the next '+$('hours').value+' h';continue}
     if(id==='windowInfo'&&preview===p&&targetTime!==null){
       box.innerHTML='<small>Pass preview · Helsinki time</small><strong>'+fullTime(simTime)+'</strong>'+row(safe(fleet[p.i].name),format(p.rise)+' – '+format(p.set))+row(term('Peak elevation'),p.peak.toFixed(1)+'° at '+fullTime(p.at));
       continue;
@@ -224,7 +224,11 @@ function camera(name){
   if(name!=='Free orbit')rotation(false);
 }
 function setup(){
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>view(+b.dataset.tab));
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+    const index=+b.dataset.tab;
+    const showDetails=index!==0||!b.closest('#views')||panel===0&&!document.querySelector('main').classList.contains('expanded');
+    view(index,showDetails);
+  });
   for(const id of Object.keys(icons))if($(id))$(id).innerHTML=icon(id);
   rotation(spin);view(0,false);
   $('observerLink').onclick=()=>{if(targetTime!==null)resetClock();preview=passRows.find(e=>e.set>Date.now()&&fleet[e.i]===chosen)||null;view(1)};
@@ -242,7 +246,7 @@ function setup(){
     }
     const s=fleet.find(s=>s.name===name);
     if(!s){$('sarNote').textContent='No recent orbital data for this mission';return}
-    mode(false);select(s);camera('Follow');view(0);
+    mode(false);select(s);camera('Follow');view(0,false);
   };
   $('shellHeight').onchange=$('shellTilt').onchange=()=>{
     if(preview)resetClock();gridKey='';pathGroup='';preview=null;if(!fleet.length)return;
